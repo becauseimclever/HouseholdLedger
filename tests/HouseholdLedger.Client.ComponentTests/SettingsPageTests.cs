@@ -7,13 +7,14 @@ namespace HouseholdLedger.Client.ComponentTests;
 using Bunit;
 using HouseholdLedger.Api.Contracts;
 using HouseholdLedger.Client.Api;
+using HouseholdLedger.Client.Components;
 using HouseholdLedger.Client.Formatting;
 using HouseholdLedger.Client.Pages;
 using HouseholdLedger.Client.State;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
-/// <summary>Verifies global display-currency settings behavior.</summary>
+/// <summary>Verifies fixed household currency setup and settings behavior.</summary>
 public sealed class SettingsPageTests
 {
     /// <summary>Verifies each supported code uses its documented formatting culture.</summary>
@@ -31,136 +32,92 @@ public sealed class SettingsPageTests
         Assert.Equal(expected, MoneyFormatter.Format(82.45m, currencyCode));
     }
 
-    /// <summary>Verifies default USD and all named options are presented.</summary>
+    /// <summary>Verifies no currency is preselected and generic display is not offered for confirmation.</summary>
     [Fact]
-    public void DefaultsToUsdAndShowsSupportedCurrencies()
+    public void CurrencySetupRequiresExplicitNamedChoiceAndLegacyAcknowledgement()
     {
         using var context = CreateContext();
 
-        var component = context.Render<SettingsPage>();
-
-        component.WaitForAssertion(() => Assert.Multiple(
-            () => Assert.Equal("USD", component.Find("#display-currency").GetAttribute("value")),
-            () => Assert.Equal(6, component.FindAll("#display-currency option").Count),
-            () => Assert.Equal("workbench-dark", component.Find("#workbench-theme").GetAttribute("value")),
-            () => Assert.Equal(2, component.FindAll("#workbench-theme option").Count),
-            () => Assert.True(component.Find(".currency-settings-form button[type='submit']").HasAttribute("disabled")),
-            () => Assert.True(component.Find(".theme-settings-form button[type='submit']").HasAttribute("disabled")),
-            () => Assert.Contains("No unsaved changes", component.Markup, StringComparison.Ordinal)));
-    }
-
-    /// <summary>Verifies currency changes require acknowledging display-only behavior before saving.</summary>
-    [Fact]
-    public void SaveRequiresDisplayOnlyAcknowledgement()
-    {
-        using var context = CreateContext();
-        var state = context.Services.GetRequiredService<GlobalSettingsState>();
-        var component = context.Render<SettingsPage>();
-        component.WaitForElement("#display-currency");
-
-        component.Find("#display-currency").Change("EUR");
-        component.Find(".currency-settings-form").Submit();
+        var component = context.Render<CurrencySetup>();
 
         Assert.Multiple(
-            () => Assert.Equal("USD", state.CurrentCode),
-            () => Assert.Contains("Amount values will not be converted", component.Markup, StringComparison.Ordinal),
-            () => Assert.True(component.Find(".currency-settings-form button[type='submit']").HasAttribute("disabled")));
-
-        component.Find("#confirm-currency-display").Change(true);
-        component.Find(".currency-settings-form").Submit();
-
-        component.WaitForAssertion(() => Assert.Multiple(
-            () => Assert.Equal("EUR", state.CurrentCode),
-            () => Assert.Equal("82,45 €", MoneyFormatter.Format(82.45m, state.CurrentCode)),
-            () => Assert.Contains("Display currency saved as Euro", component.Markup, StringComparison.Ordinal)));
+            () => Assert.Equal(string.Empty, component.Find("#household-currency").GetAttribute("value") ?? string.Empty),
+            () => Assert.Equal(6, component.FindAll("#household-currency option").Count),
+            () => Assert.True(component.Find("button[type='submit']").HasAttribute("disabled")),
+            () => Assert.Contains("will remain numerically unchanged", component.Markup, StringComparison.Ordinal),
+            () => Assert.Contains("previous display setting is not used", component.Markup, StringComparison.Ordinal));
     }
 
-    /// <summary>Verifies no currency is durable client state and a named currency can replace it.</summary>
+    /// <summary>Verifies a currency is activated only after explicit confirmation.</summary>
     [Fact]
-    public void SaveGenericDisplayAndRestoreNamedCurrency()
+    public void OwnerAttestsLegacyValuesAndConfirmsCurrencyOnce()
     {
         using var context = CreateContext();
         var state = context.Services.GetRequiredService<GlobalSettingsState>();
-        var component = context.Render<SettingsPage>();
-        component.WaitForElement("#display-currency");
+        var api = context.Services.GetRequiredService<IGlobalSettingsApiClient>();
+        var component = context.Render<CurrencySetup>();
+        component.WaitForAssertion(() => Assert.True(state.IsLoaded));
+        component.WaitForElement("#household-currency");
+        component.WaitForElement("form");
 
-        component.Find("#display-currency").Change("XXX");
-        component.Find("#confirm-currency-display").Change(true);
-        component.Find(".currency-settings-form").Submit();
+        component.Find("#household-currency").Change("EUR");
+        component.Find("#confirm-household-currency").Change(true);
+        component.Find("form").Submit();
+
         component.WaitForAssertion(() => Assert.Multiple(
-            () => Assert.Equal("XXX", state.CurrentCode),
-            () => Assert.Equal("¤1,234.50", MoneyFormatter.Format(1234.5m, state.CurrentCode)),
-            () => Assert.Equal("¤0.00", MoneyFormatter.Format(0m, state.CurrentCode)),
-            () => Assert.Contains("Display currency saved as No currency", component.Markup, StringComparison.Ordinal)));
-
-        component.Find("#display-currency").Change("USD");
-        component.Find("#confirm-currency-display").Change(true);
-        component.Find(".currency-settings-form").Submit();
-        component.WaitForAssertion(() => Assert.Equal("$1,234.50", MoneyFormatter.Format(1234.5m, state.CurrentCode)));
+            () => Assert.True(state.CurrencyConfirmed),
+            () => Assert.Equal("EUR", state.CurrentCode),
+            () => Assert.Equal("EUR", ((StubGlobalSettingsApiClient)api).ConfirmedCurrency),
+            () => Assert.Equal("EUR", component.Find("#household-currency").GetAttribute("value"))));
     }
 
-    /// <summary>Verifies a failed save leaves the prior effective currency active.</summary>
+    /// <summary>Verifies a failed confirmation leaves currency inactive.</summary>
     [Fact]
-    public void FailedSaveDoesNotPublishUnsavedCurrency()
+    public void FailedCurrencyConfirmationDoesNotPublishSelection()
     {
-        var apiClient = new StubGlobalSettingsApiClient { FailSave = true };
-        using var context = CreateContext(apiClient);
+        var api = new StubGlobalSettingsApiClient { FailSave = true };
+        using var context = CreateContext(api);
         var state = context.Services.GetRequiredService<GlobalSettingsState>();
-        var component = context.Render<SettingsPage>();
-        component.WaitForElement("#display-currency");
+        var component = context.Render<CurrencySetup>();
+        component.WaitForAssertion(() => Assert.True(state.IsLoaded));
+        component.WaitForElement("#household-currency");
+        component.WaitForElement("form");
 
-        component.Find("#display-currency").Change("GBP");
-        component.Find("#confirm-currency-display").Change(true);
-        component.Find(".currency-settings-form").Submit();
+        component.Find("#household-currency").Change("GBP");
+        component.Find("#confirm-household-currency").Change(true);
+        component.Find("form").Submit();
 
         component.WaitForAssertion(() => Assert.Multiple(
-            () => Assert.Equal("USD", state.CurrentCode),
-            () => Assert.Contains("could not be saved", component.Markup, StringComparison.Ordinal),
-            () => Assert.Equal("GBP", component.Find("#display-currency").GetAttribute("value"))));
+            () => Assert.False(state.CurrencyConfirmed),
+            () => Assert.Contains("could not be confirmed", component.Markup, StringComparison.Ordinal),
+            () => Assert.Equal("GBP", component.Find("#household-currency").GetAttribute("value"))));
     }
 
-    /// <summary>Verifies a synchronous initial failure can be retried successfully.</summary>
+    /// <summary>Verifies confirmed currency is read-only while theme remains editable.</summary>
     [Fact]
-    public void FailedInitialLoadCanRetry()
+    public void SettingsDisplayFixedCurrencyAndAllowThemeChange()
     {
-        var apiClient = new StubGlobalSettingsApiClient
+        var api = new StubGlobalSettingsApiClient
         {
-            FailLoad = true,
             LoadedCurrency = "EUR",
+            InitiallyConfirmed = true,
         };
-        using var context = CreateContext(apiClient);
-        var state = context.Services.GetRequiredService<GlobalSettingsState>();
-        var component = context.Render<SettingsPage>();
-
-        component.WaitForAssertion(() => Assert.Contains("unavailable", component.Markup, StringComparison.OrdinalIgnoreCase));
-        apiClient.FailLoad = false;
-        component.Find("button").Click();
-
-        component.WaitForAssertion(() => Assert.Multiple(
-            () => Assert.Equal(2, apiClient.GetCallCount),
-            () => Assert.Equal("EUR", state.CurrentCode),
-            () => Assert.Equal("EUR", component.Find("#display-currency").GetAttribute("value"))));
-    }
-
-    /// <summary>Verifies saving Appearance does not submit an unsaved currency edit.</summary>
-    [Fact]
-    public void ThemeSavePublishesThemeAndPreservesUnsavedCurrencySelection()
-    {
-        using var context = CreateContext();
+        using var context = CreateContext(api);
         var state = context.Services.GetRequiredService<GlobalSettingsState>();
         var component = context.Render<SettingsPage>();
         component.WaitForElement("#workbench-theme");
 
-        component.Find("#display-currency").Change("EUR");
+        Assert.Multiple(
+            () => Assert.Contains("Euro (EUR)", component.Find("#confirmed-household-currency").TextContent, StringComparison.Ordinal),
+            () => Assert.DoesNotContain("display-currency", component.Markup, StringComparison.Ordinal));
+
         component.Find("#workbench-theme").Change("workbench-light");
         component.Find(".theme-settings-form").Submit();
 
         component.WaitForAssertion(() => Assert.Multiple(
-            () => Assert.Equal("USD", state.CurrentCode),
+            () => Assert.Equal("EUR", state.CurrentCode),
+            () => Assert.True(state.CurrencyConfirmed),
             () => Assert.Equal("workbench-light", state.CurrentTheme),
-            () => Assert.Equal("EUR", component.Find("#display-currency").GetAttribute("value")),
-            () => Assert.True(component.Find(".currency-settings-form button").HasAttribute("disabled")),
-            () => Assert.Contains("Amount values will not be converted", component.Markup, StringComparison.Ordinal),
             () => Assert.Contains("Theme saved as Workbench Light", component.Markup, StringComparison.Ordinal)));
     }
 
@@ -179,11 +136,13 @@ public sealed class SettingsPageTests
 
         public bool FailSave { get; init; }
 
-        public int GetCallCount { get; private set; }
+        public bool InitiallyConfirmed { get; init; }
 
         public string LoadedCurrency { get; init; } = "USD";
 
         public string LoadedTheme { get; init; } = "workbench-dark";
+
+        public string? ConfirmedCurrency { get; private set; }
 
         private string CurrentCurrency { get; set; } = "USD";
 
@@ -192,16 +151,16 @@ public sealed class SettingsPageTests
         public Task<GlobalSettingsResponse> GetAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            this.GetCallCount++;
             return this.FailLoad
                 ? Task.FromException<GlobalSettingsResponse>(new HttpRequestException("Unavailable"))
                 : Task.FromResult(new GlobalSettingsResponse(
                     this.CurrentCurrency = this.LoadedCurrency,
-                    this.CurrentTheme = this.LoadedTheme));
+                    this.CurrentTheme = this.LoadedTheme,
+                    this.InitiallyConfirmed));
         }
 
-        public Task<GlobalSettingsResponse> UpdateCurrencyAsync(
-            string displayCurrency,
+        public Task<GlobalSettingsResponse> ConfirmCurrencyAsync(
+            string currency,
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -210,8 +169,8 @@ public sealed class SettingsPageTests
                 return Task.FromException<GlobalSettingsResponse>(new HttpRequestException("Unavailable"));
             }
 
-            this.CurrentCurrency = displayCurrency;
-            return Task.FromResult(new GlobalSettingsResponse(this.CurrentCurrency, this.CurrentTheme));
+            this.ConfirmedCurrency = this.CurrentCurrency = currency;
+            return Task.FromResult(new GlobalSettingsResponse(this.CurrentCurrency, this.CurrentTheme, true));
         }
 
         public Task<GlobalSettingsResponse> UpdateThemeAsync(
@@ -225,7 +184,10 @@ public sealed class SettingsPageTests
             }
 
             this.CurrentTheme = theme;
-            return Task.FromResult(new GlobalSettingsResponse(this.CurrentCurrency, this.CurrentTheme));
+            return Task.FromResult(new GlobalSettingsResponse(
+                this.CurrentCurrency,
+                this.CurrentTheme,
+                this.InitiallyConfirmed || this.ConfirmedCurrency is not null));
         }
     }
 }

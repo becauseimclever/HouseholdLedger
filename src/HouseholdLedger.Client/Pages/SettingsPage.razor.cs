@@ -5,20 +5,13 @@
 namespace HouseholdLedger.Client.Pages;
 
 using System.Text.Json;
-using HouseholdLedger.Client.Formatting;
 using HouseholdLedger.Client.State;
 using Microsoft.AspNetCore.Components;
 
-/// <summary>Allows the global display currency to be configured.</summary>
+/// <summary>Displays the fixed household currency and allows appearance settings to be configured.</summary>
 public partial class SettingsPage : ComponentBase, IDisposable
 {
     private readonly CancellationTokenSource lifetimeCancellation = new();
-    private string selectedCurrency = "USD";
-    private string? saveError;
-    private string? saveStatus;
-    private bool hasUnsavedSelection;
-    private bool hasAcknowledgedCurrencyDisplay;
-    private bool isSaving;
     private string selectedTheme = ThemeCatalog.DefaultTheme;
     private string? themeSaveError;
     private string? themeSaveStatus;
@@ -28,11 +21,6 @@ public partial class SettingsPage : ComponentBase, IDisposable
     /// <summary>Gets or sets the global display-currency state.</summary>
     [Inject]
     public GlobalSettingsState CurrencyState { get; set; } = null!;
-
-    private bool IsDirty => !string.Equals(
-        this.selectedCurrency,
-        this.CurrencyState.CurrentCode,
-        StringComparison.Ordinal);
 
     private bool IsThemeDirty => !string.Equals(
         this.selectedTheme,
@@ -51,31 +39,15 @@ public partial class SettingsPage : ComponentBase, IDisposable
     /// <inheritdoc/>
     protected override async Task OnInitializedAsync()
     {
-        this.selectedCurrency = this.CurrencyState.CurrentCode;
         this.selectedTheme = this.CurrencyState.CurrentTheme;
         this.CurrencyState.Changed += this.OnCurrencyStateChanged;
         await this.CurrencyState.EnsureLoadedAsync(this.lifetimeCancellation.Token);
-        this.selectedCurrency = this.CurrencyState.CurrentCode;
         this.selectedTheme = this.CurrencyState.CurrentTheme;
     }
 
     private static bool IsApiFailure(Exception exception) =>
         exception is HttpRequestException or JsonException or NotSupportedException
         || exception is OperationCanceledException;
-
-    private void ChangeCurrency(ChangeEventArgs eventArgs)
-    {
-        this.selectedCurrency = eventArgs.Value?.ToString() ?? string.Empty;
-        this.hasUnsavedSelection = true;
-        this.hasAcknowledgedCurrencyDisplay = false;
-        this.saveError = null;
-        this.saveStatus = null;
-    }
-
-    private void ChangeCurrencyAcknowledgement(ChangeEventArgs eventArgs)
-    {
-        this.hasAcknowledgedCurrencyDisplay = eventArgs.Value is true;
-    }
 
     private void ChangeTheme(ChangeEventArgs eventArgs)
     {
@@ -87,11 +59,6 @@ public partial class SettingsPage : ComponentBase, IDisposable
 
     private void OnCurrencyStateChanged()
     {
-        if (!this.hasUnsavedSelection && this.CurrencyState.IsLoaded)
-        {
-            this.selectedCurrency = this.CurrencyState.CurrentCode;
-        }
-
         if (!this.hasUnsavedThemeSelection && this.CurrencyState.IsLoaded)
         {
             this.selectedTheme = this.CurrencyState.CurrentTheme;
@@ -105,41 +72,8 @@ public partial class SettingsPage : ComponentBase, IDisposable
         await this.CurrencyState.ReloadAsync(this.lifetimeCancellation.Token);
         if (this.CurrencyState.IsLoaded)
         {
-            this.selectedCurrency = this.CurrencyState.CurrentCode;
             this.selectedTheme = this.CurrencyState.CurrentTheme;
-            this.hasUnsavedSelection = false;
-            this.hasAcknowledgedCurrencyDisplay = false;
             this.hasUnsavedThemeSelection = false;
-        }
-    }
-
-    private async Task SaveAsync()
-    {
-        if (!this.IsDirty || !this.hasAcknowledgedCurrencyDisplay || this.isSaving)
-        {
-            return;
-        }
-
-        this.isSaving = true;
-        this.saveError = null;
-        this.saveStatus = null;
-
-        try
-        {
-            this.selectedCurrency = await this.CurrencyState.SaveCurrencyAsync(
-                this.selectedCurrency,
-                this.lifetimeCancellation.Token);
-            this.hasUnsavedSelection = false;
-            this.hasAcknowledgedCurrencyDisplay = false;
-            this.saveStatus = $"Display currency saved as {MoneyFormatter.GetDisplayName(this.selectedCurrency)}.";
-        }
-        catch (Exception exception) when (IsApiFailure(exception))
-        {
-            this.saveError = "The display currency could not be saved. Try again.";
-        }
-        finally
-        {
-            this.isSaving = false;
         }
     }
 

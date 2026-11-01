@@ -127,6 +127,9 @@ public sealed class HouseholdLedgerDbContext(DbContextOptions<HouseholdLedgerDbC
             .HasColumnName("display_currency")
             .HasConversion<string>()
             .HasMaxLength(3);
+        settings.Property(item => item.CurrencyConfirmed)
+            .HasColumnName("currency_confirmed")
+            .HasDefaultValue(false);
         settings.Property(item => item.Theme)
             .HasColumnName("theme")
             .HasConversion(

@@ -9,7 +9,7 @@ using HouseholdLedger.Domain.Settings;
 /// <summary>Reads and updates application-wide settings.</summary>
 public sealed class GlobalSettingsService(IGlobalSettingsRepository repository)
 {
-    /// <summary>Gets persisted settings or the default USD setting.</summary>
+    /// <summary>Gets persisted settings and reports whether currency is confirmed.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The authoritative effective settings.</returns>
     public async Task<GlobalSettingsDto> GetAsync(CancellationToken cancellationToken)
@@ -17,20 +17,24 @@ public sealed class GlobalSettingsService(IGlobalSettingsRepository repository)
         var settings = await repository.GetAsync(cancellationToken);
         return new(
             settings?.DisplayCurrency ?? DisplayCurrency.USD,
-            settings?.Theme ?? WorkbenchTheme.WorkbenchDark);
+            settings?.Theme ?? WorkbenchTheme.WorkbenchDark,
+            settings?.CurrencyConfirmed ?? false);
     }
 
-    /// <summary>Persists a supported display currency.</summary>
-    /// <param name="displayCurrency">The supported display currency.</param>
+    /// <summary>Confirms a supported named currency exactly once.</summary>
+    /// <param name="currency">The supported named currency.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The authoritative saved settings.</returns>
-    public async Task<GlobalSettingsDto> UpdateCurrencyAsync(
-        DisplayCurrency displayCurrency,
+    /// <exception cref="InvalidOperationException">The currency has already been confirmed.</exception>
+    public async Task<GlobalSettingsDto> ConfirmCurrencyAsync(
+        DisplayCurrency currency,
         CancellationToken cancellationToken)
     {
-        _ = new GlobalSettings(displayCurrency);
-        var settings = await repository.UpsertCurrencyAsync(displayCurrency, cancellationToken);
-        return new(settings.DisplayCurrency, settings.Theme);
+        var candidate = new GlobalSettings(currency);
+        candidate.ConfirmCurrency(currency);
+        var settings = await repository.TryConfirmCurrencyAsync(currency, cancellationToken)
+            ?? throw new InvalidOperationException("The household currency has already been confirmed.");
+        return new(settings.DisplayCurrency, settings.Theme, settings.CurrencyConfirmed);
     }
 
     /// <summary>Persists a supported workbench theme without changing currency.</summary>
@@ -43,6 +47,6 @@ public sealed class GlobalSettingsService(IGlobalSettingsRepository repository)
     {
         _ = new GlobalSettings(DisplayCurrency.USD, theme);
         var settings = await repository.UpsertThemeAsync(theme, cancellationToken);
-        return new(settings.DisplayCurrency, settings.Theme);
+        return new(settings.DisplayCurrency, settings.Theme, settings.CurrencyConfirmed);
     }
 }

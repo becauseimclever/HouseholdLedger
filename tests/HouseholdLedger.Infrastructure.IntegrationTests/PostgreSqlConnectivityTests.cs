@@ -46,15 +46,34 @@ public sealed class PostgreSqlConnectivityTests
         await context.Database.MigrateAsync(cancellationToken);
         await context.GlobalSettings.ExecuteDeleteAsync(cancellationToken);
         var repository = scope.ServiceProvider.GetRequiredService<IGlobalSettingsRepository>();
+        var account = new Account(Guid.NewGuid(), $"Currency confirmation {Guid.NewGuid():N}");
+        var transaction = new ExpenseTransaction(
+            Guid.NewGuid(),
+            account.Id,
+            DateOnly.FromDateTime(DateTime.UtcNow.Date),
+            82.45m,
+            ExpenseClassification.Necessities);
 
         try
         {
+            context.Accounts.Add(account);
+            context.ExpenseTransactions.Add(transaction);
+            await context.SaveChangesAsync(cancellationToken);
+
             var missing = await repository.GetAsync(cancellationToken);
-            await repository.UpsertCurrencyAsync(DisplayCurrency.EUR, cancellationToken);
             await repository.UpsertThemeAsync(WorkbenchTheme.WorkbenchLight, cancellationToken);
-            await repository.UpsertCurrencyAsync(DisplayCurrency.GBP, cancellationToken);
-            await repository.UpsertCurrencyAsync(DisplayCurrency.XXX, cancellationToken);
+            var legacy = await repository.GetAsync(cancellationToken);
+            var amountBeforeConfirmation = await context.ExpenseTransactions
+                .Where(item => item.Id == transaction.Id)
+                .Select(item => item.Amount)
+                .SingleAsync(cancellationToken);
+            var confirmed = await repository.TryConfirmCurrencyAsync(DisplayCurrency.EUR, cancellationToken);
+            var replacement = await repository.TryConfirmCurrencyAsync(DisplayCurrency.GBP, cancellationToken);
             var persisted = await repository.GetAsync(cancellationToken);
+            var amountAfterConfirmation = await context.ExpenseTransactions
+                .Where(item => item.Id == transaction.Id)
+                .Select(item => item.Amount)
+                .SingleAsync(cancellationToken);
             var singletonException = await Assert.ThrowsAsync<PostgresException>(
                 () => context.Database.ExecuteSqlRawAsync(
                     "INSERT INTO global_settings (id, display_currency) VALUES (2, 'USD')",
@@ -70,7 +89,14 @@ public sealed class PostgreSqlConnectivityTests
 
             Assert.Multiple(
                 () => Assert.Null(missing),
-                () => Assert.Equal(DisplayCurrency.XXX, persisted!.DisplayCurrency),
+                () => Assert.False(legacy!.CurrencyConfirmed),
+                () => Assert.Equal(DisplayCurrency.EUR, confirmed!.DisplayCurrency),
+                () => Assert.True(confirmed!.CurrencyConfirmed),
+                () => Assert.Equal(82.45m, amountBeforeConfirmation),
+                () => Assert.Equal(amountBeforeConfirmation, amountAfterConfirmation),
+                () => Assert.Equal(DisplayCurrency.EUR, persisted!.DisplayCurrency),
+                () => Assert.True(persisted!.CurrencyConfirmed),
+                () => Assert.Null(replacement),
                 () => Assert.Equal(WorkbenchTheme.WorkbenchLight, persisted!.Theme),
                 () => Assert.Equal(1, context.GlobalSettings.Count()),
                 () => Assert.Equal(PostgresErrorCodes.CheckViolation, singletonException.SqlState),
@@ -89,6 +115,12 @@ public sealed class PostgreSqlConnectivityTests
         finally
         {
             await context.GlobalSettings.ExecuteDeleteAsync(cancellationToken);
+            await context.ExpenseTransactions
+                .Where(item => item.Id == transaction.Id)
+                .ExecuteDeleteAsync(cancellationToken);
+            await context.Accounts
+                .Where(item => item.Id == account.Id)
+                .ExecuteDeleteAsync(cancellationToken);
         }
     }
 

@@ -10,65 +10,23 @@
         <h1>Settings</h1>
     </header>
 
-    <section class="settings-section" aria-labelledby="money-display-heading">
-        <h2 id="money-display-heading">Global money display</h2>
-        <p>Display currency changes formatting only. Stored amounts are not converted.</p>
-
-        @if (CurrencyState.IsLoading && !CurrencyState.IsLoaded)
+    <section class="settings-section" aria-labelledby="household-currency-heading">
+        <h2 id="household-currency-heading">Household currency</h2>
+        @if (CurrencyState.CurrencyConfirmed)
         {
-            <p role="status" aria-live="polite">Loading currency setting</p>
+            <p id="confirmed-household-currency">@MoneyFormatter.GetDisplayName(CurrencyState.CurrentCode) (@CurrencyState.CurrentCode)</p>
+            <p>This currency is fixed for the household and cannot be changed in the current scope.</p>
         }
-        else if (CurrencyState.LoadFailed && !CurrencyState.IsLoaded)
+        else if (CurrencyState.LoadFailed)
         {
             <div class="settings-message settings-error" role="alert">
-                <p>Currency settings are unavailable.</p>
+                <p>Household currency status is unavailable. Monetary changes remain blocked until it can be verified.</p>
                 <button type="button" @onclick="RetryAsync">Try again</button>
             </div>
         }
         else
         {
-            <form class="currency-settings-form" @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
-                <div class="settings-field">
-                    <label for="display-currency">Display currency</label>
-                    <select id="display-currency" value="@selectedCurrency" @onchange="ChangeCurrency">
-                        @foreach (var option in MoneyFormatter.SupportedCurrencies)
-                        {
-                            <option value="@option.Code">@option.DisplayName (@option.Code)</option>
-                        }
-                    </select>
-                </div>
-
-                @if (IsDirty)
-                {
-                    <div class="currency-display-warning" role="note" aria-labelledby="currency-display-warning-heading">
-                        <p id="currency-display-warning-heading">
-                            <strong>Display only.</strong> Amount values will not be converted. Only their currency symbol and number format will change.
-                        </p>
-                        <label class="settings-checkbox" for="confirm-currency-display">
-                            <input id="confirm-currency-display"
-                                   type="checkbox"
-                                   checked="@hasAcknowledgedCurrencyDisplay"
-                                   @onchange="ChangeCurrencyAcknowledgement" />
-                            I understand that changing this setting does not convert any amount.
-                        </label>
-                    </div>
-                }
-
-                <button type="submit" disabled="@(!IsDirty || !hasAcknowledgedCurrencyDisplay || isSaving)">@(isSaving ? "Saving" : "Save")</button>
-            </form>
-
-            @if (saveError is not null)
-            {
-                <p class="settings-message settings-error" role="alert">@saveError</p>
-            }
-            else if (saveStatus is not null)
-            {
-                <p class="settings-message" role="status" aria-live="polite">@saveStatus</p>
-            }
-            else if (!IsDirty)
-            {
-                <p class="settings-message" role="status">No unsaved changes.</p>
-            }
+            <p role="alert">Confirm the household currency before recording monetary data.</p>
         }
     </section>
 

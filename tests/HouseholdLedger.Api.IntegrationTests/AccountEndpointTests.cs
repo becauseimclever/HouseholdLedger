@@ -105,6 +105,7 @@ public sealed class AccountEndpointTests
         {
             builder.ConfigureServices(services =>
             {
+                ApiTestClient.ConfigureConfirmedCurrency(services);
                 services.AddScoped<AccountService>();
                 services.RemoveAll<IAccountRepository>();
                 services.AddSingleton<IAccountRepository, InMemoryAccountRepository>();

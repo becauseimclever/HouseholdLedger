@@ -126,7 +126,7 @@ This is not a claim of order-independent execution against one shared database.
 
 | Slice | Observable outcome and requirements | Prerequisites | Acceptance evidence |
 | --- | --- | --- | --- |
-| L01: Fixed currency setup | The owner confirms currency once before recording money. MONEY-002 through MONEY-005. | B03 | Unit tests for amount precision and rounding; API rejects later currency changes and writes without setup; keyboard setup journey. Existing-data transition requires an explicit decision before migration. |
+| L01: Fixed currency setup | The owner confirms currency once before recording money. MONEY-002 through MONEY-005. | B03 | Unit tests for amount precision and rounding; API rejects later currency changes and writes without setup; keyboard setup journey. For legacy data, the owner attests one currency, numeric amounts remain unchanged, and the old display setting is not trusted. |
 | L02: Financial dates and presentation | Entry accepts transaction date or posting date, uses the specified fallback, stores dates/times in UTC, and respects time-zone and locale preferences. DISPLAY-001 through DISPLAY-009. | None | Date precedence, missing-date rejection, UTC storage/input/display round trips, date-only source fidelity, daylight-saving and opening-day boundaries, creation timestamp, and format-preview tests; posting-date-only keyboard journey. |
 | L03: Initial account balance | The owner opens an account with a balance, including zero, effective at start-of-day. LEDGER-001 through LEDGER-003, LEDGER-011, LEDGER-012. | L01, L02 | Exact debit/credit results by supported account type; pre-opening history excluded and same-day activity included; negative balances accepted; persistence and calendar journey. |
 | L04: Traceable safe edits | A record can be edited without overwriting another tab's changes, and changes have authenticated field history. WRITE-001, WRITE-002, AUDIT-001 through AUDIT-005. | B03 | PostgreSQL competing-write test with one conflict; atomic mutation/audit rollback test; actor attribution and pending-input preservation tests. Apply the shared safeguards to every existing mutable surface before marking complete. |
@@ -153,6 +153,7 @@ covered operation, but must not claim repository-wide coverage prematurely.
 | K06: Independent income expectations | Separate jobs have independent schedules that do not create actual money. PERIOD-004, PERIOD-006. | K01, L04 | Different pay cycles coexist; expected events never change balances or reflection boundaries. |
 | K07: Realized paycheck distribution | One paycheck is allocated across accounts without counting income twice. PERIOD-005. | K06, L03, L04 | Allocation sums reconcile; realized account entries and household income count once; retry/conflict tests. Specify deletion of an allocated account before enabling it. |
 | K08: Refunds and reversals | A new related transaction changes balances and applies the agreed same-interval spending rule. LEDGER-010, LEDGER-013. | L03, L04, K01, K03 | Same-interval versus cross-interval cases, transaction/posting fallback, opening cutoff, preserved original, and report-range independence. Define unresolved-original handling explicitly. |
+| K09: Scheduled known bills | The owner plans recurring expense expectations against an account and reflection interval without treating them as actuals. PERIOD-006. | K01, L03, L04 | Expected date and account are visible in the correct interval; a due date never posts an expense or changes balances; an actual recorded expense can be reconciled once without duplication; schedule changes preserve past actuals. |
 
 ## Portability and Banking Imports
 
@@ -203,8 +204,14 @@ covered operation, but must not claim repository-wide coverage prematurely.
 
 ## Immediate Next Step
 
-Begin B01 by inspecting the current build/test commands and creating the
-smallest useful PR validation workflow. No workflow directory was present when
-this plan was written; repository protection settings have not been inspected
-or changed. B02 and B03 are independent implementation opportunities, not
-reasons to create multiple simultaneous branches or agents.
+Implement L01, fixed currency setup, from
+[Feature 040](../features/040-confirm-fixed-household-currency.md). The legacy
+transition policy is approved: the owner attests one currency for existing
+values, which remain numerically unchanged. Features 038 and 039 capture the
+approved weekly paycheck and scheduled-bill outcomes, but their delivery
+depends on foundations that are not complete.
+
+B01-B03 are implemented locally, while B04 remains unverified pending the
+acceptance evidence above. L01 depends on B03, not B04, so its implementation
+can proceed without treating the outstanding production, host, or operator
+checks as passed.

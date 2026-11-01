@@ -25,7 +25,7 @@ public sealed class WorkspaceShellTests
     public void ExpandedShellHasAccessibleNeutralPanesAndIndependentNativeToggles()
     {
         using var context = new BunitContext();
-        RegisterShellServices(context, new StubAccountsApiClient([]));
+        RegisterShellServices(context, new StubAccountsApiClient([]), new FixedTimeProvider(new DateOnly(2026, 10, 15)));
 
         var component = context.Render<MainLayout>();
         var navigationToggle = component.Find("button[aria-controls='workspace-navigation']");

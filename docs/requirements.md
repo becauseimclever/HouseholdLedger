@@ -37,8 +37,9 @@ and balance-tracking accounts with a fixed currency selection are required
 direction, not claims about the currently shipped behavior. Balance tracking
 supersedes the earlier account-as-destination-only scope; fixed currency
 supersedes the older changeable display-currency behavior. Transitioning existing
-data and settings requires a separate implementation decision; this document
-does not authorize a data migration.
+data and settings requires an explicit, feature-specific compatibility policy
+before migration. Feature 040 records the approved currency attestation policy;
+it does not authorize other data transitions.
 
 ## Product Philosophy and Kakeibo
 
@@ -407,7 +408,7 @@ requirements or blockers to unrelated slices.
 
 | Area | Remaining decision | Delivery slice |
 | --- | --- | --- |
-| Existing data | Transition existing display-currency settings, destination-only accounts, and stored financial dates without silently reinterpreting records. | L01, L02, L03 |
+| Existing data | L01 currency transition resolved in Feature 040: the owner attests to one currency, numeric values remain unchanged, and the old display setting is not evidence. Destination-only accounts and stored financial-date transitions remain open. | L02, L03 |
 | Money and account types | Supported account types, amount precision and rounding policy, and source debit/credit mappings consistent with standard accounting. | L01, L03, I01 |
 | Time semantics | Date-only UTC representation, source-time-zone rules, daylight-saving ambiguity handling, and preserving historical meaning when the preferred time zone changes. | L02 |
 | Interval transitions | New start-date handling that avoids unexplained gaps or overlap and preserves historical intervals. | K01 |

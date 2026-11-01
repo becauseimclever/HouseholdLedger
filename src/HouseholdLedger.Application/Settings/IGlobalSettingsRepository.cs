@@ -14,11 +14,11 @@ public interface IGlobalSettingsRepository
     /// <returns>The persisted settings, or <see langword="null"/> when defaults apply.</returns>
     Task<GlobalSettings?> GetAsync(CancellationToken cancellationToken);
 
-    /// <summary>Atomically inserts or updates only the singleton currency setting.</summary>
-    /// <param name="displayCurrency">The supported display currency.</param>
+    /// <summary>Atomically confirms the singleton currency only when it is not already confirmed.</summary>
+    /// <param name="currency">The supported named currency.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The authoritative persisted settings.</returns>
-    Task<GlobalSettings> UpsertCurrencyAsync(DisplayCurrency displayCurrency, CancellationToken cancellationToken);
+    /// <returns>The authoritative settings, or <see langword="null"/> if another confirmation already exists.</returns>
+    Task<GlobalSettings?> TryConfirmCurrencyAsync(DisplayCurrency currency, CancellationToken cancellationToken);
 
     /// <summary>Atomically inserts or updates only the singleton theme setting.</summary>
     /// <param name="theme">The supported workbench theme.</param>

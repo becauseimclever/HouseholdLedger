@@ -21,13 +21,13 @@ public sealed class GlobalSettingsApiClient(HttpClient httpClient) : IGlobalSett
     }
 
     /// <inheritdoc/>
-    public async Task<GlobalSettingsResponse> UpdateCurrencyAsync(
-        string displayCurrency,
+    public async Task<GlobalSettingsResponse> ConfirmCurrencyAsync(
+        string currency,
         CancellationToken cancellationToken)
     {
         using var response = await httpClient.PutAsJsonAsync(
             "api/v1/settings",
-            new UpdateGlobalSettingsRequest(displayCurrency),
+            new UpdateGlobalSettingsRequest(currency),
             cancellationToken);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<GlobalSettingsResponse>(cancellationToken)

@@ -14,11 +14,11 @@ public interface IGlobalSettingsApiClient
     /// <returns>The effective settings.</returns>
     Task<GlobalSettingsResponse> GetAsync(CancellationToken cancellationToken);
 
-    /// <summary>Updates the global display currency.</summary>
-    /// <param name="displayCurrency">The supported currency code.</param>
+    /// <summary>Confirms the household currency for the first time.</summary>
+    /// <param name="currency">The supported named currency code.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The authoritative saved settings.</returns>
-    Task<GlobalSettingsResponse> UpdateCurrencyAsync(string displayCurrency, CancellationToken cancellationToken);
+    Task<GlobalSettingsResponse> ConfirmCurrencyAsync(string currency, CancellationToken cancellationToken);
 
     /// <summary>Updates the global workbench theme.</summary>
     /// <param name="theme">The supported theme identifier.</param>

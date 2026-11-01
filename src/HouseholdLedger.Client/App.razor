@@ -4,6 +4,11 @@
 {
 	<div class="boot-status" role="status" aria-live="polite">Loading Household Ledger...</div>
 }
+else if (SessionAccess.FailureStatus is null
+    && (GlobalSettings.LoadFailed || (GlobalSettings.IsLoaded && !GlobalSettings.CurrencyConfirmed)))
+{
+	<HouseholdLedger.Client.Components.CurrencySetup />
+}
 else if (GlobalSettings.IsLoaded || SessionAccess.FailureStatus is null)
 {
 	<CascadingValue Value="GlobalSettings">

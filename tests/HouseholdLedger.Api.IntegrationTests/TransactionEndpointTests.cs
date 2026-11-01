@@ -273,6 +273,7 @@ public sealed class TransactionEndpointTests
             builder.UseContentRoot(Path.Combine(FindRepositoryRoot(), "src", "HouseholdLedger.Api"));
             builder.ConfigureServices(services =>
             {
+                ApiTestClient.ConfigureConfirmedCurrency(services);
                 services.AddScoped<ExpenseTransactionService>();
                 services.RemoveAll<IExpenseTransactionRepository>();
                 services.AddSingleton<IExpenseTransactionRepository, InMemoryRepository>();

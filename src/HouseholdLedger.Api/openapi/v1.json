@@ -243,7 +243,7 @@
         "tags": [
           "GlobalSettings"
         ],
-        "summary": "Persists the global display currency.",
+        "summary": "Confirms the household currency exactly once.",
         "requestBody": {
           "description": "The request cancellation token.",
           "content": {
@@ -282,6 +282,16 @@
               "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1781,7 +1791,8 @@
       "GlobalSettingsResponse": {
         "required": [
           "displayCurrency",
-          "theme"
+          "theme",
+          "currencyConfirmed"
         ],
         "type": "object",
         "properties": {
@@ -1792,6 +1803,10 @@
           "theme": {
             "type": "string",
             "description": "The supported workbench theme identifier."
+          },
+          "currencyConfirmed": {
+            "type": "boolean",
+            "description": "Whether the owner confirmed the household ledger currency."
           }
         },
         "description": "Represents the authoritative global application settings."
