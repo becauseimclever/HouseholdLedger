@@ -5,6 +5,8 @@
 namespace HouseholdLedger.Client.ComponentTests;
 
 using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
 
 using Bunit;
 using HouseholdLedger.Api.Contracts;
@@ -24,6 +26,51 @@ public sealed class CalendarPageTests
 {
     private static readonly string[] MondayFirstGermanHeaders = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
     private static readonly string[] CalendarPresentationLabels = ["Day", "Week", "Month"];
+
+    /// <summary>Verifies ledger totals carry forward across months in each presentation.</summary>
+    [Fact]
+    public void LedgerTotalsAndBalancesCarryAcrossMonths()
+    {
+        using var context = new BunitContext();
+        var accountId = Guid.NewGuid();
+        var handler = new LedgerHandler(
+            [new AccountResponse(accountId, "Checking", 100m), new AccountResponse(Guid.NewGuid(), "Savings", 50m)],
+            [new LedgerEntryResponse(Guid.NewGuid(), accountId, "Checking", new DateOnly(2024, 1, 31), -20m, "Expense", "Expense"),
+             new LedgerEntryResponse(Guid.NewGuid(), accountId, "Checking", new DateOnly(2024, 2, 1), 10m, "Income", "Income receipt allocation")]);
+        context.Services.AddSingleton(new CalendarLedgerApiClient(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") }));
+        var component = RenderCalendar(context, new DateOnly(2024, 2, 1));
+        component.WaitForAssertion(() =>
+        {
+            var day = FindDateButton(component, new DateOnly(2024, 2, 1));
+            Assert.Contains("Daily net$10.00", day.TextContent, StringComparison.Ordinal);
+            Assert.Contains("Combined balance$140.00", day.TextContent, StringComparison.Ordinal);
+            Assert.Contains("Combined balance$140.00", FindDateButton(component, new DateOnly(2024, 2, 2)).TextContent, StringComparison.Ordinal);
+        });
+        SelectMode(component, 1);
+        Assert.Contains("Combined balance$140.00", FindDateButton(component, new DateOnly(2024, 2, 1)).TextContent, StringComparison.Ordinal);
+        SelectMode(component, 0);
+        Assert.Contains("Combined balance$140.00", FindDateButton(component, new DateOnly(2024, 2, 1)).TextContent, StringComparison.Ordinal);
+    }
+
+    /// <summary>Verifies missing balances and failed requests never produce a false combined balance.</summary>
+    [Fact]
+    public void MissingOpeningBalanceAndFailedLedgerAreClearlyReported()
+    {
+        using var context = new BunitContext();
+        var handler = new LedgerHandler([new AccountResponse(Guid.NewGuid(), "Checking")], []) { Fail = true };
+        context.Services.AddSingleton(new CalendarLedgerApiClient(new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") }));
+        var component = RenderCalendar(context, new DateOnly(2024, 2, 1));
+        component.WaitForAssertion(() => Assert.Contains("Ledger totals are unavailable", component.Markup, StringComparison.Ordinal));
+        Assert.DoesNotContain("Daily net", FindDateButton(component, new DateOnly(2024, 2, 1)).TextContent, StringComparison.Ordinal);
+        handler.Fail = false;
+        component.FindAll("button").Single(button => button.TextContent.Contains("Retry ledger", StringComparison.Ordinal)).Click();
+        component.WaitForAssertion(() =>
+        {
+            Assert.Contains("Set an opening balance", component.Markup, StringComparison.Ordinal);
+            Assert.Contains("Daily net$0.00", FindDateButton(component, new DateOnly(2024, 2, 1)).TextContent, StringComparison.Ordinal);
+            Assert.DoesNotContain("Combined balance$", FindDateButton(component, new DateOnly(2024, 2, 1)).TextContent, StringComparison.Ordinal);
+        });
+    }
 
     /// <summary>
     /// Verifies that the injected client-local date initializes the selected Month presentation.
@@ -134,8 +181,8 @@ public sealed class CalendarPageTests
 
         Assert.Multiple(
             () => Assert.Equal("2", dateButton.QuerySelector(".calendar-day-date-number")!.TextContent),
-            () => Assert.Contains("Daily total$7.25", summary.TextContent, StringComparison.Ordinal),
-            () => Assert.Contains("Month to date$19.75", summary.TextContent, StringComparison.Ordinal),
+            () => Assert.Contains("Daily expenses$7.25", summary.TextContent, StringComparison.Ordinal),
+            () => Assert.Contains("Expenses month to date$19.75", summary.TextContent, StringComparison.Ordinal),
             () => Assert.Equal(1, api.GetCallCount));
     }
 
@@ -202,7 +249,7 @@ public sealed class CalendarPageTests
 
         Assert.Multiple(
             () => Assert.Equal("March 2024", component.Find("#calendar-period-heading").TextContent),
-            () => Assert.Contains("Daily total$9.00", FindDateButton(component, nextMonthDate).TextContent, StringComparison.Ordinal),
+            () => Assert.Contains("Daily expenses$9.00", FindDateButton(component, nextMonthDate).TextContent, StringComparison.Ordinal),
             () => Assert.Equal(2, api.GetCallCount));
     }
 
@@ -240,7 +287,7 @@ public sealed class CalendarPageTests
 
         Assert.Multiple(
             () => Assert.Equal("April 2024", component.Find("#calendar-period-heading").TextContent),
-            () => Assert.Contains("Daily total$44.00", FindDateButton(component, new DateOnly(2024, 4, 29)).TextContent, StringComparison.Ordinal),
+            () => Assert.Contains("Daily expenses$44.00", FindDateButton(component, new DateOnly(2024, 4, 29)).TextContent, StringComparison.Ordinal),
             () => Assert.DoesNotContain("$33.00", component.Markup, StringComparison.Ordinal));
     }
 
@@ -591,6 +638,24 @@ public sealed class CalendarPageTests
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
 
         public override DateTimeOffset GetUtcNow() => new(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+    }
+
+    private sealed class LedgerHandler(AccountResponse[] accounts, LedgerEntryResponse[] entries) : HttpMessageHandler
+    {
+        public bool Fail { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(this.Fail
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = request.RequestUri!.AbsolutePath.EndsWith("/accounts", StringComparison.Ordinal)
+                        ? JsonContent.Create(accounts)
+                        : JsonContent.Create(entries),
+                });
+        }
     }
 
     private sealed class StubMonthlyExpenseSummaryApiClient : IMonthlyExpenseSummaryApiClient

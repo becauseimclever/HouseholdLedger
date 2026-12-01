@@ -19,4 +19,11 @@ public interface IAccountsApiClient
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The mutation outcome.</returns>
     Task<AccountCreationResult> CreateAsync(CreateAccountRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Sets the balance before an account's recorded transactions.</summary>
+    /// <param name="accountId">The account identifier.</param>
+    /// <param name="amount">The signed opening balance.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The updated account, or null if it no longer exists.</returns>
+    Task<AccountResponse?> SetOpeningBalanceAsync(Guid accountId, decimal amount, CancellationToken cancellationToken);
 }

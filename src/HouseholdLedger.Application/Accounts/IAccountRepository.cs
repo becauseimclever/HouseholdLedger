@@ -25,4 +25,10 @@ public interface IAccountRepository
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The persisted accounts.</returns>
     Task<IReadOnlyList<Account>> ListAsync(CancellationToken cancellationToken);
+
+    /// <summary>Persists the configured opening balance for an existing account.</summary>
+    /// <param name="account">The validated account.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Whether the account still exists.</returns>
+    Task<bool> SetOpeningBalanceAsync(Account account, CancellationToken cancellationToken);
 }

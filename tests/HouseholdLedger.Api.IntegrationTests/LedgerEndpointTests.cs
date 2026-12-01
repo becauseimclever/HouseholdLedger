@@ -32,19 +32,22 @@ public sealed class LedgerEndpointTests
             }));
         using var client = ApiTestClient.Create(factory);
         var token = TestContext.Current.CancellationToken;
-        var valid = new ImportTransactionsRequest(account.Id, [new ImportTransactionRequest(Guid.NewGuid(), new DateOnly(2026, 1, 2), -12.50m, "Shop")]);
+        var valid = new ImportTransactionsRequest(account.Id, [
+            new ImportTransactionRequest(Guid.NewGuid(), new DateOnly(2026, 1, 2), -12.50m, "Shop"),
+            new ImportTransactionRequest(Guid.NewGuid(), new DateOnly(2026, 1, 3), 0m, "Zero amount")]);
 
         using var imported = await client.PostAsJsonAsync("/api/v1/ledger/imports", valid, token);
         var list = await client.GetFromJsonAsync<LedgerEntryResponse[]>("/api/v1/ledger", token);
         using var invalid = await client.PostAsJsonAsync(
             "/api/v1/ledger/imports",
-            new ImportTransactionsRequest(account.Id, [new ImportTransactionRequest(Guid.NewGuid(), new DateOnly(2026, 1, 2), 0m, "Bad")]),
+            new ImportTransactionsRequest(account.Id, [new ImportTransactionRequest(Guid.NewGuid(), new DateOnly(2026, 1, 2), 1.001m, "Bad")]),
             token);
 
         Assert.True(imported.IsSuccessStatusCode, await imported.Content.ReadAsStringAsync(token));
-        Assert.Equal(-12.50m, Assert.Single(list!).Amount);
+        Assert.Contains(list!, item => item.Amount == -12.50m);
+        Assert.Contains(list!, item => item.Amount == 0m);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        Assert.Single(repository.Items);
+        Assert.Equal(2, repository.Items.Count);
     }
 
     private sealed class LedgerStub(Account account) : ILedgerRepository
@@ -63,6 +66,9 @@ public sealed class LedgerEndpointTests
 
     private sealed class AccountStub(Account account) : IAccountRepository
     {
+        public Task<bool> SetOpeningBalanceAsync(Account account, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<Account?> FindAsync(Guid accountId, CancellationToken cancellationToken) =>
             Task.FromResult(accountId == account.Id ? account : null);
 

@@ -39,6 +39,7 @@ public static class Program
         });
         builder.Services.AddScoped<IAccountTransactionsApiClient, AccountTransactionsApiClient>();
         builder.Services.AddScoped<IAccountsApiClient, AccountsApiClient>();
+        builder.Services.AddScoped<CalendarLedgerApiClient>();
         builder.Services.AddScoped<IGlobalSettingsApiClient, GlobalSettingsApiClient>();
         builder.Services.AddScoped<IHealthApiClient, HealthApiClient>();
         builder.Services.AddScoped<IMonthlyExpenseSummaryApiClient, MonthlyExpenseSummaryApiClient>();

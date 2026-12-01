@@ -317,6 +317,8 @@ public sealed class PostgreSqlConnectivityTests
                 new Account(Guid.NewGuid(), "cash wallet"),
                 cancellationToken);
             var found = await repository.FindAsync(accountIdentifiers[1], cancellationToken);
+            found!.SetOpeningBalance(-42.25m);
+            Assert.True(await repository.SetOpeningBalanceAsync(found, cancellationToken));
             var missing = await repository.FindAsync(Guid.NewGuid(), cancellationToken);
             var accounts = await repository.ListAsync(cancellationToken);
             var fixtures = accounts.Where(account => accountIdentifiers.Contains(account.Id)).ToArray();
@@ -324,6 +326,7 @@ public sealed class PostgreSqlConnectivityTests
             Assert.Multiple(
                 () => Assert.False(duplicateAdded),
                 () => Assert.Equal("Cash Wallet", found?.Name),
+                () => Assert.Equal(-42.25m, fixtures[0].OpeningBalance),
                 () => Assert.Null(missing),
                 () => Assert.Equal(accountIdentifiers[1], fixtures[0].Id),
                 () => Assert.Equal(accountIdentifiers[0], fixtures[1].Id),

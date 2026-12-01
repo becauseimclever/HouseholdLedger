@@ -99,6 +99,27 @@ public sealed class AccountEndpointTests
             () => Assert.Single(accounts!));
     }
 
+    /// <summary>Opening balances can be set and invalid or missing accounts are rejected.</summary>
+    /// <returns>A task representing the test.</returns>
+    [Fact]
+    public async Task SetsOpeningBalance()
+    {
+        await using var factory = new AccountApiFactory();
+        using var client = ApiTestClient.Create(factory);
+        var token = TestContext.Current.CancellationToken;
+        using var created = await client.PostAsJsonAsync("/api/v1/accounts", new CreateAccountRequest("Checking"), token);
+        var account = await created.Content.ReadFromJsonAsync<AccountResponse>(token);
+        using var updated = await client.PutAsJsonAsync($"/api/v1/accounts/{account!.Id}/opening-balance", new SetOpeningBalanceRequest(-12.34m), token);
+        using var invalid = await client.PutAsJsonAsync($"/api/v1/accounts/{account.Id}/opening-balance", new SetOpeningBalanceRequest(1.001m), token);
+        using var missing = await client.PutAsJsonAsync($"/api/v1/accounts/{Guid.NewGuid()}/opening-balance", new SetOpeningBalanceRequest(0m), token);
+        var listed = await client.GetFromJsonAsync<AccountResponse[]>("/api/v1/accounts", token);
+
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal(-12.34m, Assert.Single(listed!).OpeningBalance);
+    }
+
     private sealed class AccountApiFactory : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -116,6 +137,12 @@ public sealed class AccountEndpointTests
     private sealed class InMemoryAccountRepository : IAccountRepository
     {
         private readonly List<Account> accounts = [];
+
+        public Task<bool> SetOpeningBalanceAsync(Account account, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(this.accounts.Any(item => item.Id == account.Id));
+        }
 
         public Task<Account?> FindAsync(Guid accountId, CancellationToken cancellationToken)
         {

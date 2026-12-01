@@ -1,0 +1,9 @@
+@using HouseholdLedger.Client.Formatting
+
+<span id="@Id" class="calendar-day-summary">
+    <span><span>Daily net</span><strong>@MoneyFormatter.Format(DailyTotal, CurrencyCode)</strong></span>
+    @if (Balance is { } balance)
+    {
+        <span><span>Combined balance</span><strong>@MoneyFormatter.Format(balance, CurrencyCode)</strong></span>
+    }
+</span>

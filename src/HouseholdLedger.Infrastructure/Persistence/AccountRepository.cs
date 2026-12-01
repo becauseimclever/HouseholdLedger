@@ -53,4 +53,12 @@ public sealed class AccountRepository(HouseholdLedgerDbContext dbContext) : IAcc
             .ThenBy(account => account.Id)
             .ToArrayAsync(cancellationToken);
     }
+
+    /// <inheritdoc/>
+    public async Task<bool> SetOpeningBalanceAsync(Account account, CancellationToken cancellationToken)
+    {
+        var updated = await dbContext.Accounts.Where(item => item.Id == account.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.OpeningBalance, account.OpeningBalance), cancellationToken);
+        return updated == 1;
+    }
 }

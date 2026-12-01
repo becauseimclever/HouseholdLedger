@@ -7,4 +7,5 @@ namespace HouseholdLedger.Api.Contracts;
 /// <summary>Represents one persisted account.</summary>
 /// <param name="Id">The account identifier.</param>
 /// <param name="Name">The account display name.</param>
-public sealed record AccountResponse(Guid Id, string Name);
+/// <param name="OpeningBalance">The balance before recorded transactions, if configured.</param>
+public sealed record AccountResponse(Guid Id, string Name, decimal? OpeningBalance = null);

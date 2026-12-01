@@ -337,6 +337,9 @@ public sealed class PayScheduleEndpointTests
 
     private sealed class InMemoryAccountRepository(params Account[] accounts) : IAccountRepository
     {
+        public Task<bool> SetOpeningBalanceAsync(Account account, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<Account?> FindAsync(Guid accountId, CancellationToken cancellationToken) => Task.FromResult(accounts.SingleOrDefault(account => account.Id == accountId));
 
         public Task<bool> TryAddAsync(Account account, CancellationToken cancellationToken) => throw new NotSupportedException();

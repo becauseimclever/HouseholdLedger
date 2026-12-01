@@ -4,6 +4,8 @@
 
 namespace HouseholdLedger.Client.ComponentTests;
 
+using System.Net;
+using System.Net.Http.Json;
 using Bunit;
 using HouseholdLedger.Api.Contracts;
 using HouseholdLedger.Client.Api;
@@ -144,6 +146,97 @@ public sealed class AccountsPageTests
             () => Assert.Single(component.FindAll(".account-card:not(.new-account-card)"))));
     }
 
+    /// <summary>Shows imported and income entries only for the selected account without duplicating expenses.</summary>
+    [Fact]
+    public void SelectedAccountShowsItsImportedTransactionsAndIncome()
+    {
+        using var context = new BunitContext();
+        context.Services.AddScoped<AccountCatalogState>();
+        var account = new AccountResponse(Guid.NewGuid(), "Checking");
+        var otherAccount = new AccountResponse(Guid.NewGuid(), "Savings");
+        var date = new DateOnly(2026, 11, 1);
+        LedgerEntryResponse[] entries =
+        [
+            new(Guid.NewGuid(), account.Id, account.Name, date, -12.50m, "Imported purchase", "Import"),
+            new(Guid.NewGuid(), account.Id, account.Name, date, 20m, "Income receipt", "Income receipt allocation"),
+            new(Guid.NewGuid(), account.Id, account.Name, date, -5m, "Recorded expense", "Expense"),
+            new(Guid.NewGuid(), otherAccount.Id, otherAccount.Name, date, -10m, "Other account", "Import"),
+        ];
+        using var handler = new AccountLedgerHandler(account, new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(entries) });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
+        context.Services.AddSingleton<IAccountsApiClient>(new StubAccountsApiClient([account, otherAccount]));
+        context.Services.AddSingleton<IAccountTransactionsApiClient>(new AccountTransactionsApiClient(http));
+
+        var component = context.Render<AccountsPage>(parameters => parameters.Add(page => page.AccountId, account.Id));
+
+        component.WaitForAssertion(() =>
+        {
+            var rows = component.FindAll(".additional-transactions tbody tr");
+            Assert.Equal(2, rows.Count);
+            Assert.Contains("Imported purchase", rows[0].TextContent, StringComparison.Ordinal);
+            Assert.Contains("-$12.50", rows[0].TextContent, StringComparison.Ordinal);
+            Assert.Contains("Income receipt", rows[1].TextContent, StringComparison.Ordinal);
+            Assert.DoesNotContain("Other account", component.Find(".additional-transactions").TextContent, StringComparison.Ordinal);
+            Assert.DoesNotContain("Recorded expense", component.Find(".additional-transactions").TextContent, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>A ledger failure is visible and retryable without hiding the expense history.</summary>
+    [Fact]
+    public void LedgerFailureCanBeRetried()
+    {
+        using var context = new BunitContext();
+        context.Services.AddScoped<AccountCatalogState>();
+        var account = new AccountResponse(Guid.NewGuid(), "Checking");
+        LedgerEntryResponse[] entries =
+        [
+            new(Guid.NewGuid(), account.Id, account.Name, new DateOnly(2026, 11, 1), -5m, "Imported purchase", "Import"),
+        ];
+        using var handler = new AccountLedgerHandler(
+            account,
+            new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(entries) });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
+        context.Services.AddSingleton<IAccountsApiClient>(new StubAccountsApiClient([account]));
+        context.Services.AddSingleton<IAccountTransactionsApiClient>(new AccountTransactionsApiClient(http));
+
+        var component = context.Render<AccountsPage>(parameters => parameters.Add(page => page.AccountId, account.Id));
+
+        component.WaitForAssertion(() => Assert.Contains("could not be loaded", component.Find(".additional-transactions [role=alert]").TextContent, StringComparison.Ordinal));
+        Assert.Equal("Expense history", component.Find("#account-history-heading").TextContent);
+        component.Find(".additional-transactions button").Click();
+        component.WaitForAssertion(() => Assert.Contains("Imported purchase", component.Find(".additional-transactions tbody").TextContent, StringComparison.Ordinal));
+    }
+
+    /// <summary>Opening balances require valid input and are saved for the selected account.</summary>
+    [Fact]
+    public void SavesSelectedAccountsOpeningBalance()
+    {
+        using var context = new BunitContext();
+        context.Services.AddScoped<AccountCatalogState>();
+        var account = new AccountResponse(Guid.NewGuid(), "Checking");
+        var api = new StubAccountsApiClient([account]) { OpeningBalanceResult = account with { OpeningBalance = -12.34m } };
+        context.Services.AddSingleton<IAccountsApiClient>(api);
+        context.Services.AddSingleton<IAccountTransactionsApiClient>(new StubAccountTransactionsApiClient(new AccountTransactionHistoryResponse(account, [])));
+        var component = context.Render<AccountsPage>(parameters => parameters.Add(page => page.AccountId, account.Id));
+        component.WaitForElement("#opening-balance");
+
+        component.Find("#opening-balance").Input("1.234");
+        component.Find("#opening-balance").Closest("form")!.Submit();
+        Assert.Equal("true", component.Find("#opening-balance").GetAttribute("aria-invalid"));
+        Assert.Equal(0, api.OpeningBalanceCalls);
+
+        component.Find("#opening-balance").Input("-12.34");
+        component.Find("#opening-balance").Closest("form")!.Submit();
+        component.WaitForAssertion(() =>
+        {
+            Assert.Equal(1, api.OpeningBalanceCalls);
+            Assert.Equal(account.Id, api.LastOpeningAccountId);
+            Assert.Equal(-12.34m, api.LastOpeningAmount);
+            Assert.Contains("Opening balance saved", component.Markup, StringComparison.Ordinal);
+        });
+    }
+
     /// <summary>Verifies an existing history view responds to the shared display-currency state.</summary>
     /// <returns>A task representing the test.</returns>
     [Fact]
@@ -189,7 +282,7 @@ public sealed class AccountsPageTests
 
         component.WaitForElement(".history-state button").Click();
         component.WaitForAssertion(() => Assert.Equal(
-            "No transactions recorded for this account.",
+            "No expenses recorded for this account.",
             component.Find(".account-history .history-state").TextContent));
 
         component.Render(parameters => parameters.Add(page => page.AccountId, Guid.NewGuid()));
@@ -225,6 +318,36 @@ public sealed class AccountsPageTests
         await component.InvokeAsync(() => Task.CompletedTask);
 
         component.WaitForAssertion(() => Assert.Equal("Expense history", component.Find("#account-history-heading").TextContent));
+    }
+
+    /// <summary>A late ledger response must not appear under a different selected account.</summary>
+    /// <returns>A task representing the test.</returns>
+    [Fact]
+    public async Task RouteChangeRejectsStaleLedgerResponse()
+    {
+        using var context = new BunitContext();
+        context.Services.AddScoped<AccountCatalogState>();
+        var first = new AccountResponse(Guid.NewGuid(), "First");
+        var second = new AccountResponse(Guid.NewGuid(), "Second");
+        var historyClient = new DeferredLedgerClient(first, second);
+        context.Services.AddSingleton<IAccountsApiClient>(new StubAccountsApiClient([first, second]));
+        context.Services.AddSingleton<IAccountTransactionsApiClient>(historyClient);
+        var component = context.Render<AccountsPage>(parameters => parameters.Add(page => page.AccountId, first.Id));
+        component.WaitForAssertion(() => Assert.Single(historyClient.Requests));
+
+        component.Render(parameters => parameters.Add(page => page.AccountId, second.Id));
+        component.WaitForAssertion(() => Assert.Equal(2, historyClient.Requests.Count));
+        var date = new DateOnly(2026, 11, 1);
+        historyClient.Requests[1].SetResult([new LedgerEntryResponse(Guid.NewGuid(), second.Id, second.Name, date, -2m, "Second purchase", "Import")]);
+        component.WaitForAssertion(() => Assert.Contains("Second purchase", component.Find(".additional-transactions").TextContent, StringComparison.Ordinal));
+
+        historyClient.Requests[0].SetResult([new LedgerEntryResponse(Guid.NewGuid(), first.Id, first.Name, date, -1m, "First purchase", "Import")]);
+        await component.InvokeAsync(() => Task.CompletedTask);
+        component.WaitForAssertion(() =>
+        {
+            Assert.Contains("Second purchase", component.Find(".additional-transactions").TextContent, StringComparison.Ordinal);
+            Assert.DoesNotContain("First purchase", component.Find(".additional-transactions").TextContent, StringComparison.Ordinal);
+        });
     }
 
     /// <summary>Verifies URL criteria restore the form, reach the API, and report a filtered result count.</summary>
@@ -279,7 +402,7 @@ public sealed class AccountsPageTests
             () => Assert.Contains("search=culture", context.Services.GetRequiredService<NavigationManager>().Uri, StringComparison.Ordinal),
             () => Assert.Equal(5m, historyClient.LastFilters!.MinimumAmount),
             () => Assert.Equal("culture", historyClient.LastFilters!.Search),
-            () => Assert.Equal("No transactions match these filters.", component.Find(".history-state").TextContent)));
+            () => Assert.Equal("No expenses match these filters.", component.Find(".history-state").TextContent)));
 
         component.Find(".secondary-action").Click();
 
@@ -287,7 +410,7 @@ public sealed class AccountsPageTests
             () => Assert.DoesNotContain('?', context.Services.GetRequiredService<NavigationManager>().Uri),
             () => Assert.Null(historyClient.LastFilters!.MinimumAmount),
             () => Assert.Null(historyClient.LastFilters!.Search),
-            () => Assert.Equal("No transactions recorded for this account.", component.Find(".history-state").TextContent)));
+            () => Assert.Equal("No expenses recorded for this account.", component.Find(".history-state").TextContent)));
     }
 
     /// <summary>Verifies an invalid range remains distinct and does not issue an unbounded request.</summary>
@@ -323,6 +446,23 @@ public sealed class AccountsPageTests
 
         public CreateAccountRequest? LastRequest { get; private set; }
 
+        public AccountResponse? OpeningBalanceResult { get; init; }
+
+        public int OpeningBalanceCalls { get; private set; }
+
+        public Guid LastOpeningAccountId { get; private set; }
+
+        public decimal LastOpeningAmount { get; private set; }
+
+        public Task<AccountResponse?> SetOpeningBalanceAsync(Guid accountId, decimal amount, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            this.OpeningBalanceCalls++;
+            this.LastOpeningAccountId = accountId;
+            this.LastOpeningAmount = amount;
+            return Task.FromResult(this.OpeningBalanceResult);
+        }
+
         public Task<AccountCreationResult> CreateAsync(
             CreateAccountRequest request,
             CancellationToken cancellationToken)
@@ -348,6 +488,9 @@ public sealed class AccountsPageTests
         public int GetCalls { get; private set; }
 
         public AccountTransactionFilterRequest? LastFilters { get; private set; }
+
+        public Task<IReadOnlyList<LedgerEntryResponse>> ListLedgerEntriesAsync(Guid accountId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<LedgerEntryResponse>>([]);
 
         public Task<AccountTransactionHistoryResponse?> GetAsync(
             Guid accountId,
@@ -405,6 +548,9 @@ public sealed class AccountsPageTests
     {
         public List<HistoryRequest> Requests { get; } = [];
 
+        public Task<IReadOnlyList<LedgerEntryResponse>> ListLedgerEntriesAsync(Guid accountId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<LedgerEntryResponse>>([]);
+
         public Task<AccountTransactionHistoryResponse?> GetAsync(
             Guid accountId,
             CancellationToken cancellationToken)
@@ -412,6 +558,39 @@ public sealed class AccountsPageTests
             var request = new HistoryRequest(accountId);
             this.Requests.Add(request);
             return request.Completion.Task;
+        }
+    }
+
+    private sealed class AccountLedgerHandler(AccountResponse account, params HttpResponseMessage[] ledgerResponses) : HttpMessageHandler
+    {
+        private readonly Queue<HttpResponseMessage> ledgerResponses = new(ledgerResponses);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/transactions", StringComparison.Ordinal))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new AccountTransactionHistoryResponse(account, [])),
+                });
+            }
+
+            return Task.FromResult(this.ledgerResponses.Dequeue());
+        }
+    }
+
+    private sealed class DeferredLedgerClient(params AccountResponse[] accounts) : IAccountTransactionsApiClient
+    {
+        public List<TaskCompletionSource<IReadOnlyList<LedgerEntryResponse>>> Requests { get; } = [];
+
+        public Task<AccountTransactionHistoryResponse?> GetAsync(Guid accountId, CancellationToken cancellationToken) =>
+            Task.FromResult<AccountTransactionHistoryResponse?>(new AccountTransactionHistoryResponse(accounts.Single(account => account.Id == accountId), []));
+
+        public Task<IReadOnlyList<LedgerEntryResponse>> ListLedgerEntriesAsync(Guid accountId, CancellationToken cancellationToken)
+        {
+            var completion = new TaskCompletionSource<IReadOnlyList<LedgerEntryResponse>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.Requests.Add(completion);
+            return completion.Task;
         }
     }
 

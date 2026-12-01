@@ -26,7 +26,13 @@ public partial class CalendarPage : ComponentBase, IDisposable
     private IReadOnlyDictionary<DateOnly, decimal> completedIncomeTotals = new Dictionary<DateOnly, decimal>();
     private CancellationTokenSource? summaryRequestCancellation;
     private CancellationTokenSource? receiptsRequestCancellation;
+    private CancellationTokenSource? ledgerRequestCancellation;
     private bool incomeLoadError;
+    private bool ledgerLoadError;
+    private bool ledgerLoaded;
+    private bool openingBalancesMissing;
+    private decimal openingTotal;
+    private IReadOnlyDictionary<DateOnly, decimal> dailyLedgerTotals = new Dictionary<DateOnly, decimal>();
 
     private DateOnly currentDate;
     private ElementReference activeDateControl;
@@ -120,6 +126,8 @@ public partial class CalendarPage : ComponentBase, IDisposable
         this.summaryRequestCancellation?.Dispose();
         this.receiptsRequestCancellation?.Cancel();
         this.receiptsRequestCancellation?.Dispose();
+        this.ledgerRequestCancellation?.Cancel();
+        this.ledgerRequestCancellation?.Dispose();
         this.lifetimeCancellation.Cancel();
         this.lifetimeCancellation.Dispose();
         GC.SuppressFinalize(this);
@@ -141,6 +149,7 @@ public partial class CalendarPage : ComponentBase, IDisposable
         this.SelectedDate.Select(this.currentDate);
         await this.LoadExpenseSummariesAsync();
         await this.LoadIncomeReceiptsAsync();
+        await this.LoadLedgerAsync();
     }
 
     /// <inheritdoc/>
@@ -168,6 +177,20 @@ public partial class CalendarPage : ComponentBase, IDisposable
     private static string AccessibleDateName(DateOnly date) => date.ToString("D", CultureInfo.CurrentCulture);
 
     private static string GetSummaryId(DateOnly date) => $"expense-summary-{date:yyyyMMdd}";
+
+    private static string GetLedgerSummaryId(DateOnly date) => $"ledger-summary-{date:yyyyMMdd}";
+
+    private string? GetDescriptions(DateOnly date) => string.Join(" ", new[]
+    {
+        this.GetExpenseSummary(date) is null ? null : GetSummaryId(date),
+        this.ledgerLoaded ? GetLedgerSummaryId(date) : null,
+    }.Where(id => id is not null)) is { Length: > 0 } ids ? ids : null;
+
+    private decimal GetDailyLedgerTotal(DateOnly date) => this.dailyLedgerTotals.GetValueOrDefault(date);
+
+    private decimal? GetRunningBalance(DateOnly date) => this.openingBalancesMissing
+        ? null
+        : this.openingTotal + this.dailyLedgerTotals.Where(item => item.Key <= date).Sum(item => item.Value);
 
     private string FormatCurrency(decimal amount) => MoneyFormatter.Format(
         amount,
@@ -266,6 +289,56 @@ public partial class CalendarPage : ComponentBase, IDisposable
         }
     }
 
+    private async Task LoadLedgerAsync()
+    {
+        this.ledgerRequestCancellation?.Cancel();
+        this.ledgerRequestCancellation?.Dispose();
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(this.lifetimeCancellation.Token);
+        this.ledgerRequestCancellation = cancellation;
+        this.ledgerLoaded = false;
+        this.ledgerLoadError = false;
+        try
+        {
+            var client = this.Services.GetService(typeof(CalendarLedgerApiClient)) as CalendarLedgerApiClient
+                ?? throw new HttpRequestException("The ledger client is unavailable.");
+            var (accounts, entries) = await client.LoadAsync(cancellation.Token);
+            if (!cancellation.IsCancellationRequested)
+            {
+                var accountIds = accounts.Select(account => account.Id).ToHashSet();
+                if (entries.Any(entry => !accountIds.Contains(entry.AccountId)))
+                {
+                    throw new JsonException("The ledger contains an account not present in the account catalog.");
+                }
+
+                this.openingBalancesMissing = accounts.Length == 0 || accounts.Any(account => account.OpeningBalance is null);
+                this.openingTotal = accounts.Sum(account => account.OpeningBalance ?? 0m);
+                this.dailyLedgerTotals = entries.GroupBy(entry => entry.Date)
+                    .ToDictionary(group => group.Key, group => group.Sum(entry => entry.Amount));
+                this.ledgerLoaded = true;
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or OperationCanceledException)
+        {
+            if (!cancellation.IsCancellationRequested)
+            {
+                this.ledgerLoadError = true;
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(this.ledgerRequestCancellation, cancellation))
+            {
+                this.ledgerRequestCancellation = null;
+            }
+
+            cancellation.Dispose();
+            await this.InvokeAsync(this.StateHasChanged);
+        }
+    }
+
     private async Task LoadExpenseSummariesAsync()
     {
         var year = this.ActiveDate.Year;
@@ -358,6 +431,7 @@ public partial class CalendarPage : ComponentBase, IDisposable
 
     private void OnTransactionsChanged(DateOnly ledgerDate)
     {
+        _ = this.InvokeAsync(this.LoadLedgerAsync);
         if (ledgerDate.Year == this.ActiveDate.Year && ledgerDate.Month == this.ActiveDate.Month)
         {
             _ = this.InvokeAsync(async () =>
@@ -398,6 +472,7 @@ public partial class CalendarPage : ComponentBase, IDisposable
 
     private void OnIncomeReceiptsChanged(DateOnly date)
     {
+        _ = this.InvokeAsync(this.LoadLedgerAsync);
         var (from, to) = this.GetReceiptRange();
         if (date >= from && date <= to)
         {

@@ -66,7 +66,7 @@ public sealed class TransactionsPageTests
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("#import-account option").Count));
         page.Find("#import-account").Change(accountId.ToString());
         page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText(
-            "Date,Description,Debit,Credit\n01/03/2026,Deposit,0,10\n01/04/2026,Purchase,-3,0",
+            "Date,Description,Debit,Credit\n01/03/2026,Deposit,0,10\n01/04/2026,Purchase,-3,0\n01/05/2026,Zero,0,\n01/06/2026,Missing,,",
             "transactions.csv"));
         page.WaitForElement("#date-column");
         page.Find("#date-column").Change("0");
@@ -75,12 +75,95 @@ public sealed class TransactionsPageTests
         page.Find("#debit-column").Change("2");
         page.Find("#credit-column").Change("3");
         page.FindAll("button").Single(button => button.TextContent == "Review transactions").Click();
+        Assert.True(page.FindAll("input[type=checkbox]")[3].HasAttribute("disabled"));
         page.FindAll("button").Single(button => button.TextContent == "Import selected").Click();
 
         page.WaitForAssertion(() =>
         {
             Assert.NotNull(handler.Request);
-            Assert.Equal([10m, -3m], handler.Request!.Transactions.Select(item => item.Amount));
+            Assert.Equal([10m, -3m, 0m], handler.Request!.Transactions.Select(item => item.Amount));
+        });
+    }
+
+    /// <summary>A later header excludes a statement summary, while non-transaction rows stay invalid.</summary>
+    [Fact]
+    public void ReviewsTransactionsAfterSelectedHeader()
+    {
+        var accountId = Guid.NewGuid();
+        using var handler = new LedgerHandler(accountId);
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
+        using var context = new BunitContext();
+        context.Services.AddSingleton(http);
+        var page = context.Render<TransactionsPage>();
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("#import-account option").Count));
+        page.Find("#import-account").Change(accountId.ToString());
+        page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText(
+            "Summary,Amount\nTotal,100\n\nDate,Description,Amount\n01/01/2026,Opening balance,\n01/02/2026,Purchase,-6",
+            "statement.csv"));
+        page.WaitForElement("#header-record");
+        page.Find("#header-record").Change("99");
+        Assert.Contains("Choose a header record followed by at least one transaction record.", page.Markup, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("#date-column"));
+        page.Find("#header-record").Change("3");
+        page.Find("#date-column").Change("0");
+        page.Find("#description-column").Change("1");
+        page.Find("#amount-column").Change("2");
+        page.FindAll("button").Single(button => button.TextContent == "Review transactions").Click();
+
+        var checks = page.FindAll("input[type=checkbox]");
+        Assert.Equal(2, checks.Count);
+        Assert.True(checks[0].HasAttribute("disabled"));
+        Assert.True(checks[1].HasAttribute("checked"));
+        page.FindAll("button").Single(button => button.TextContent == "Import selected").Click();
+        page.WaitForAssertion(() =>
+        {
+            Assert.NotNull(handler.Request);
+            var transaction = Assert.Single(handler.Request!.Transactions);
+            Assert.Equal("Purchase", transaction.Description);
+            Assert.Equal(-6m, transaction.Amount);
+        });
+    }
+
+    /// <summary>Two-digit dates and a separate type column determine the signed transaction amounts.</summary>
+    /// <param name="dateFormat">The selected date format.</param>
+    /// <param name="date">A date matching the selected format.</param>
+    [Theory]
+    [InlineData("MM/dd/yy", "01/02/24")]
+    [InlineData("M/d/yy", "1/2/24")]
+    public void ReviewsAmountWithDebitCreditType(string dateFormat, string date)
+    {
+        var accountId = Guid.NewGuid();
+        using var handler = new LedgerHandler(accountId);
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
+        using var context = new BunitContext();
+        context.Services.AddSingleton(http);
+        var page = context.Render<TransactionsPage>();
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("#import-account option").Count));
+        page.Find("#import-account").Change(accountId.ToString());
+        page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText(
+            $"Date,Description,Type,Amount\n{date},Purchase,Debit,5\n12/31/49,Pay,credit,10\n01/01/50,Refund,Credit,2\n01/02/50,Zero,Debit,0\n01/03/50,Unknown,Other,2",
+            "statement.csv"));
+        page.WaitForElement("#date-column");
+        page.Find("#date-column").Change("0");
+        page.Find("#description-column").Change("1");
+        page.Find("#amount-mode").Change("type");
+        page.Find("#amount-column").Change("3");
+        page.Find("#type-column").Change("2");
+        page.Find("#date-format").Change(dateFormat);
+        page.FindAll("button").Single(button => button.TextContent == "Review transactions").Click();
+
+        var checks = page.FindAll("input[type=checkbox]");
+        Assert.True(checks[0].HasAttribute("checked"));
+        Assert.True(checks[1].HasAttribute("checked"));
+        Assert.True(checks[2].HasAttribute("checked"));
+        Assert.True(checks[3].HasAttribute("checked"));
+        Assert.True(checks[4].HasAttribute("disabled"));
+        page.FindAll("button").Single(button => button.TextContent == "Import selected").Click();
+        page.WaitForAssertion(() =>
+        {
+            Assert.NotNull(handler.Request);
+            Assert.Equal([-5m, 10m, 2m, 0m], handler.Request!.Transactions.Select(item => item.Amount));
+            Assert.Equal([new DateOnly(2024, 1, 2), new DateOnly(2049, 12, 31), new DateOnly(1950, 1, 1), new DateOnly(1950, 1, 2)], handler.Request.Transactions.Select(item => item.Date));
         });
     }
 

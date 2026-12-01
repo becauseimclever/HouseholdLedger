@@ -66,11 +66,34 @@ public sealed class AccountServiceTests
             () => Assert.Equal("Rainy Day Savings", results[2].Name));
     }
 
+    /// <summary>Opening balances are saved and invalid precision is rejected.</summary>
+    /// <returns>A task representing the test.</returns>
+    [Fact]
+    public async Task SetsValidatedOpeningBalance()
+    {
+        var repository = new StubRepository();
+        var account = new Account(Guid.NewGuid(), "Checking");
+        repository.Items.Add(account);
+        var service = new AccountService(repository);
+
+        var updated = await service.SetOpeningBalanceAsync(account.Id, -12.34m, TestContext.Current.CancellationToken);
+        Assert.Equal(-12.34m, updated!.OpeningBalance);
+        Assert.Equal(-12.34m, Assert.Single(await service.ListAsync(TestContext.Current.CancellationToken)).OpeningBalance);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.SetOpeningBalanceAsync(account.Id, 1.001m, TestContext.Current.CancellationToken));
+        Assert.Null(await service.SetOpeningBalanceAsync(Guid.NewGuid(), 0m, TestContext.Current.CancellationToken));
+    }
+
     private sealed class StubRepository : IAccountRepository
     {
         public List<Account> Items { get; } = [];
 
         public bool RejectAdd { get; init; }
+
+        public Task<bool> SetOpeningBalanceAsync(Account account, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(this.Items.Any(item => item.Id == account.Id));
+        }
 
         public Task<Account?> FindAsync(Guid accountId, CancellationToken cancellationToken)
         {

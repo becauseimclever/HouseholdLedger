@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Components.Forms;
 /// <summary>Shows the combined ledger and reviews CSV imports.</summary>
 public partial class TransactionsPage : ComponentBase
 {
+    private static readonly CultureInfo CsvDateCulture = CreateCsvDateCulture();
     private IReadOnlyList<AccountResponse> accounts = [];
     private IReadOnlyList<LedgerEntryResponse> entries = [];
     private IReadOnlyList<string[]> records = [];
@@ -31,8 +32,10 @@ public partial class TransactionsPage : ComponentBase
     private int dateColumn = -1;
     private int descriptionColumn = -1;
     private int amountColumn = -1;
+    private int typeColumn = -1;
     private int debitColumn = -1;
     private int creditColumn = -1;
+    private int headerRecord = 1;
     private int fileVersion;
     private bool isLoading;
     private bool loadFailed;
@@ -43,6 +46,13 @@ public partial class TransactionsPage : ComponentBase
 
     /// <inheritdoc/>
     protected override Task OnInitializedAsync() => this.LoadAsync();
+
+    private static CultureInfo CreateCsvDateCulture()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.DateTimeFormat.Calendar.TwoDigitYearMax = 2049;
+        return culture;
+    }
 
     private async Task LoadAsync()
     {
@@ -102,7 +112,8 @@ public partial class TransactionsPage : ComponentBase
     {
         this.ClearPreview();
         this.records = [];
-        this.dateColumn = this.descriptionColumn = this.amountColumn = this.debitColumn = this.creditColumn = -1;
+        this.headerRecord = 1;
+        this.ResetColumns();
         this.error = null;
         try
         {
@@ -113,7 +124,7 @@ public partial class TransactionsPage : ComponentBase
             }
             else if (this.records.Count > 10001)
             {
-                this.error = "A file can contain at most 10,000 transaction rows.";
+                this.error = "A file can contain at most 10,001 nonblank records, including the header.";
                 this.records = [];
             }
         }
@@ -124,6 +135,15 @@ public partial class TransactionsPage : ComponentBase
     }
 
     private void ClearPreview() => this.preview = [];
+
+    private void ChangeHeader()
+    {
+        this.ClearPreview();
+        this.ResetColumns();
+    }
+
+    private void ResetColumns() =>
+        this.dateColumn = this.descriptionColumn = this.amountColumn = this.typeColumn = this.debitColumn = this.creditColumn = -1;
 
     private void Preview()
     {
@@ -138,8 +158,10 @@ public partial class TransactionsPage : ComponentBase
 
         if (!Guid.TryParse(this.accountId, out var selectedAccount)
             || !this.accounts.Any(account => account.Id == selectedAccount)
+            || this.headerRecord < 1 || this.headerRecord >= this.records.Count
             || this.dateColumn < 0 || this.descriptionColumn < 0
-            || (this.amountMode == "split" ? this.debitColumn < 0 || this.creditColumn < 0 : this.amountColumn < 0))
+            || (this.amountMode == "split" ? this.debitColumn < 0 || this.creditColumn < 0 : this.amountColumn < 0)
+            || (this.amountMode == "type" && this.typeColumn < 0))
         {
             this.error = "Choose an account and all required columns.";
             return;
@@ -147,6 +169,8 @@ public partial class TransactionsPage : ComponentBase
 
         var mappings = this.amountMode == "split"
             ? new[] { this.dateColumn, this.descriptionColumn, this.debitColumn, this.creditColumn }
+            : this.amountMode == "type"
+            ? new[] { this.dateColumn, this.descriptionColumn, this.amountColumn, this.typeColumn }
             : new[] { this.dateColumn, this.descriptionColumn, this.amountColumn };
         if (mappings.Distinct().Count() != mappings.Length)
         {
@@ -162,28 +186,25 @@ public partial class TransactionsPage : ComponentBase
                 && (entry.Source == "Income receipt allocation" || string.IsNullOrEmpty(entry.Description)))
             .Select(entry => (entry.Date, entry.Amount))
             .ToHashSet();
-        for (var index = 1; index < this.records.Count; index++)
+        for (var index = this.headerRecord; index < this.records.Count; index++)
         {
             var fields = this.records[index];
             var row = new PreviewRow { Number = index + 1, Id = Guid.NewGuid() };
             this.preview.Add(row);
-            var requiredColumns = this.amountMode == "split"
-                ? new[] { this.dateColumn, this.descriptionColumn, this.debitColumn, this.creditColumn }
-                : new[] { this.dateColumn, this.descriptionColumn, this.amountColumn };
-            if (fields.Length != this.records[0].Length || requiredColumns.Any(column => column >= fields.Length))
+            if (fields.Length != this.records[this.headerRecord - 1].Length || mappings.Any(column => column >= fields.Length))
             {
                 row.Error = "The row has a different number of columns than the header.";
                 continue;
             }
 
             row.Description = fields[this.descriptionColumn].Trim();
-            if (!DateOnly.TryParseExact(fields[this.dateColumn], this.dateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            if (!DateOnly.TryParseExact(fields[this.dateColumn], this.dateFormat, CsvDateCulture, DateTimeStyles.None, out var date)
                 || string.IsNullOrWhiteSpace(row.Description) || row.Description.Length > 200
                 || !this.TryAmount(fields, culture, out var amount)
-                || amount == 0 || amount < -9999999999999999.99m || amount > 9999999999999999.99m
+                || amount < -9999999999999999.99m || amount > 9999999999999999.99m
                 || decimal.Round(amount, 2) != amount)
             {
-                row.Error = "Check date, description and amount against the selected formats.";
+                row.Error = "Check date, description, amount and debit/credit type against the selected formats.";
                 continue;
             }
 
@@ -215,6 +236,27 @@ public partial class TransactionsPage : ComponentBase
 
                 amount = -amount;
             }
+            else if (this.amountMode == "type")
+            {
+                var type = fields[this.typeColumn].Trim();
+                if (amount == decimal.MinValue)
+                {
+                    return false;
+                }
+
+                if (type.Equals("Debit", StringComparison.OrdinalIgnoreCase))
+                {
+                    amount = -Math.Abs(amount);
+                }
+                else if (type.Equals("Credit", StringComparison.OrdinalIgnoreCase))
+                {
+                    amount = Math.Abs(amount);
+                }
+                else
+                {
+                    return false;
+                }
+            }
 
             return true;
         }
@@ -230,7 +272,8 @@ public partial class TransactionsPage : ComponentBase
 
         var debit = string.IsNullOrWhiteSpace(debitText) ? 0m : decimal.Parse(debitText, styles, culture);
         var credit = string.IsNullOrWhiteSpace(creditText) ? 0m : decimal.Parse(creditText, styles, culture);
-        if ((debit == 0) == (credit == 0) || debit == decimal.MinValue || credit == decimal.MinValue)
+        if ((string.IsNullOrWhiteSpace(debitText) && string.IsNullOrWhiteSpace(creditText))
+            || (debit != 0 && credit != 0) || debit == decimal.MinValue || credit == decimal.MinValue)
         {
             return false;
         }

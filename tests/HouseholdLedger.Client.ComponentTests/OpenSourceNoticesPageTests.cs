@@ -171,6 +171,9 @@ public sealed class OpenSourceNoticesPageTests
 
     private sealed class EmptyAccountsApiClient : IAccountsApiClient
     {
+        public Task<AccountResponse?> SetOpeningBalanceAsync(Guid accountId, decimal amount, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<AccountCreationResult> CreateAsync(CreateAccountRequest request, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 

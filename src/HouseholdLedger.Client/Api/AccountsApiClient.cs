@@ -33,4 +33,21 @@ public sealed class AccountsApiClient(HttpClient httpClient) : IAccountsApiClien
         response.EnsureSuccessStatusCode();
         return AccountCreationResult.Success;
     }
+
+    /// <inheritdoc/>
+    public async Task<AccountResponse?> SetOpeningBalanceAsync(Guid accountId, decimal amount, CancellationToken cancellationToken)
+    {
+        using var response = await httpClient.PutAsJsonAsync(
+            $"{Route}/{accountId}/opening-balance",
+            new SetOpeningBalanceRequest(amount),
+            cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<AccountResponse>(cancellationToken)
+            ?? throw new System.Text.Json.JsonException("The updated account response was empty.");
+    }
 }

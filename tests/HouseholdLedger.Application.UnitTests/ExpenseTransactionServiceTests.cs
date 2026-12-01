@@ -483,6 +483,9 @@ public sealed class ExpenseTransactionServiceTests
 
     private sealed class StubAccountRepository(params Account[] accounts) : IAccountRepository
     {
+        public Task<bool> SetOpeningBalanceAsync(Account account, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<Account?> FindAsync(Guid accountId, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();

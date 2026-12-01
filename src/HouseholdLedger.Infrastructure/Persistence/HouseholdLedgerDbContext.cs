@@ -70,11 +70,14 @@ public sealed class HouseholdLedgerDbContext(DbContextOptions<HouseholdLedgerDbC
         reflection.Property(item => item.LastRevisedAt).HasColumnName("last_revised_at").HasColumnType("timestamp with time zone");
 
         var account = modelBuilder.Entity<Account>();
-        account.ToTable("accounts");
+        account.ToTable("accounts", table => table.HasCheckConstraint(
+            "ck_accounts_opening_balance",
+            $"opening_balance IS NULL OR (abs(opening_balance) <= {Account.MaximumOpeningBalance} AND opening_balance = round(opening_balance, 2))"));
         account.HasKey(item => item.Id);
         account.Property(item => item.Id).HasColumnName("id").ValueGeneratedNever();
         account.Property(item => item.Name).HasColumnName("name").HasMaxLength(100);
         account.Property(item => item.NormalizedName).HasColumnName("normalized_name").HasMaxLength(100);
+        account.Property(item => item.OpeningBalance).HasColumnName("opening_balance").HasColumnType("numeric");
         account.HasIndex(item => item.NormalizedName).IsUnique().HasDatabaseName("ux_accounts_normalized_name");
 
         var transaction = modelBuilder.Entity<ExpenseTransaction>();
@@ -113,7 +116,7 @@ public sealed class HouseholdLedgerDbContext(DbContextOptions<HouseholdLedgerDbC
         var imported = modelBuilder.Entity<ImportedTransactionRecord>();
         imported.ToTable("imported_transactions", table =>
         {
-            table.HasCheckConstraint("ck_imported_transactions_amount", $"amount <> 0 AND abs(amount) <= {ExpenseTransaction.MaximumAmount} AND amount = round(amount, 2)");
+            table.HasCheckConstraint("ck_imported_transactions_amount", $"abs(amount) <= {ExpenseTransaction.MaximumAmount} AND amount = round(amount, 2)");
         });
         imported.HasKey(item => item.Id);
         imported.Property(item => item.Id).HasColumnName("id").ValueGeneratedNever();
