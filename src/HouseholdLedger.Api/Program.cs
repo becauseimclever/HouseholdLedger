@@ -66,6 +66,7 @@ if (hasDatabaseConfiguration)
     builder.Services.AddScoped<HouseholdLedger.Application.Planning.MonthlyReflectionService>();
     builder.Services.AddScoped<HouseholdLedger.Application.Settings.GlobalSettingsService>();
     builder.Services.AddScoped<HouseholdLedger.Application.Transactions.ExpenseTransactionService>();
+    builder.Services.AddScoped<HouseholdLedger.Application.Transactions.LedgerService>();
     builder.Services.AddHouseholdLedgerInfrastructure(connectionString!);
     builder.Services.AddScoped<RequireConfirmedCurrencyFilter>();
 }

@@ -7,7 +7,7 @@ deployable baseline has completed acceptance. See the
 ## Topology and Secrets
 
 The [Dockerfile](../../Dockerfile) publishes the API and Blazor WebAssembly
-assets together, using .NET SDK 10.0.402 and ASP.NET Core 10.0.13. The runtime
+assets together, using .NET SDK 10.0.402 and ASP.NET Core 10.0.15. The runtime
 uses the non-root `app` user. PostgreSQL 18 and the application have separate
 containers in [Compose](../../compose.yaml). The database has no published
 port. The application binds host loopback port 8080; put an HTTPS reverse proxy

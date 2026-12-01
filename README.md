@@ -1,11 +1,30 @@
 # HouseholdLedger
 
-HouseholdLedger is a calendar-centered household ledger informed by Kakeibo.
-Kakeibo is a Japanese approach to household accounting that combines recording
-money with planning and reflection. The application aims to make those moments
-clear without judging a household's choices or assuming its financial goals.
+HouseholdLedger is a self-hosted household transaction tracker. Import bank CSV
+files and review transactions from multiple accounts in one place.
 
-## Intentional Household Budgeting
+## Transactions and CSV import
+
+Create an account, open **Transactions**, and choose a CSV file. Select its
+separator, account, date and description columns, amount columns, date format,
+and number format. Review the parsed rows before importing. Negative amounts
+represent money out and positive amounts represent money in; the mapping can
+reverse the sign or use separate debit and credit columns.
+
+The file must be UTF-8 (or Unicode with a byte-order mark), have a header row,
+and contain no more than 10,000 transaction rows.
+Quoted fields and embedded line breaks are supported. Invalid rows are not
+imported. Possible duplicates are unchecked for review, not automatically
+discarded; identical-looking transactions can be genuine separate transactions.
+
+The combined view also shows previously recorded expenses and income receipt
+allocations. These may overlap imported bank transactions; income allocations
+are shown per account, not as bank-confirmed transactions. Imported transactions
+do not update the older calendar, expense classifications, or monthly budget
+reviews. Imported entries cannot yet be edited or deleted from the application.
+Apply the normal database migrations before using this feature.
+
+## Existing Budgeting Features
 
 Use the calendar to record expenses in four Kakeibo-inspired classifications:
 Necessities, Optional, Culture, and Unexpected. Named accounts describe where

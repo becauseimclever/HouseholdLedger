@@ -37,6 +37,8 @@ public sealed class HouseholdLedgerDbContext(DbContextOptions<HouseholdLedgerDbC
     /// <summary>Gets the singleton global settings.</summary>
     public DbSet<GlobalSettings> GlobalSettings => this.Set<GlobalSettings>();
 
+    internal DbSet<ImportedTransactionRecord> ImportedTransactions => this.Set<ImportedTransactionRecord>();
+
     internal DbSet<MonthlyBudgetPlanRecord> MonthlyBudgetPlanRecords => this.Set<MonthlyBudgetPlanRecord>();
 
     internal DbSet<MonthlyReflectionRecord> MonthlyReflectionRecords => this.Set<MonthlyReflectionRecord>();
@@ -107,6 +109,19 @@ public sealed class HouseholdLedgerDbContext(DbContextOptions<HouseholdLedgerDbC
             .OnDelete(DeleteBehavior.Restrict);
         transaction.HasIndex(item => item.Sequence).IsUnique();
         transaction.HasIndex(item => new { item.Date, item.Sequence });
+
+        var imported = modelBuilder.Entity<ImportedTransactionRecord>();
+        imported.ToTable("imported_transactions", table =>
+        {
+            table.HasCheckConstraint("ck_imported_transactions_amount", $"amount <> 0 AND abs(amount) <= {ExpenseTransaction.MaximumAmount} AND amount = round(amount, 2)");
+        });
+        imported.HasKey(item => item.Id);
+        imported.Property(item => item.Id).HasColumnName("id").ValueGeneratedNever();
+        imported.Property(item => item.AccountId).HasColumnName("account_id");
+        imported.Property(item => item.Date).HasColumnName("ledger_date").HasColumnType("date");
+        imported.Property(item => item.Amount).HasColumnName("amount").HasColumnType("numeric");
+        imported.Property(item => item.Description).HasColumnName("description").HasMaxLength(200);
+        imported.HasOne<Account>().WithMany().HasForeignKey(item => item.AccountId).OnDelete(DeleteBehavior.Restrict);
 
         var settings = modelBuilder.Entity<GlobalSettings>();
         settings.ToTable(

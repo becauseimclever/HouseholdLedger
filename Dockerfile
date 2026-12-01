@@ -6,7 +6,7 @@ RUN dotnet restore src/HouseholdLedger.Api/HouseholdLedger.Api.csproj --locked-m
 RUN dotnet publish src/HouseholdLedger.Api/HouseholdLedger.Api.csproj \
     --configuration Release --no-restore --output /app/publish /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.13 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15 AS runtime
 WORKDIR /app
 RUN apt-get update && apt-get install --no-install-recommends -y libgssapi-krb5-2 \
     && apt-get clean \

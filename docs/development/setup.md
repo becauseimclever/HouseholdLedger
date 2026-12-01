@@ -6,7 +6,7 @@ This guide prepares a contributor to build and run HouseholdLedger locally.
 
 - .NET SDK 10.0.402. The repository's `global.json` allows a later patch in the
   same 10.0.4xx feature band. This aligns the build toolchain with the patched
-  ASP.NET Core and WebAssembly 10.0.13 runtime used by the baseline container.
+  ASP.NET Core and WebAssembly 10.0.15 runtime used by the baseline container.
 - PowerShell 7 for the commands below.
 - A trusted ASP.NET Core development certificate for local HTTPS.
 - Docker (or Podman using the integration runner's `-ContainerCommand podman`)

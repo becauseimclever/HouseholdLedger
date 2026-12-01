@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<DevelopmentDatabaseInitializer>();
         services.AddScoped<IAccountRepository, AccountRepository>();
         services.AddScoped<IExpenseTransactionRepository, ExpenseTransactionRepository>();
+        services.AddScoped<ILedgerRepository, LedgerRepository>();
         services.AddScoped<IGlobalSettingsRepository, GlobalSettingsRepository>();
         services.AddScoped<IIncomeScheduleRepository, IncomeScheduleRepository>();
         services.AddScoped<IMonthlyBudgetPlanRepository, MonthlyBudgetPlanRepository>();
