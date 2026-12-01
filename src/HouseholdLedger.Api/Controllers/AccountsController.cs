@@ -53,7 +53,36 @@ public sealed class AccountsController(AccountService service) : ControllerBase
         }
     }
 
-    private static AccountResponse Map(AccountDto account) => new(account.Id, account.Name);
+    /// <summary>Sets the account balance before recorded transactions.</summary>
+    /// <param name="id">The account identifier.</param>
+    /// <param name="request">The signed opening balance.</param>
+    /// <param name="cancellationToken">The request cancellation token.</param>
+    /// <returns>The updated account.</returns>
+    [HttpPut("{id:guid}/opening-balance")]
+    [ProducesResponseType<AccountResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AccountResponse>> SetOpeningBalance(Guid id, SetOpeningBalanceRequest request, CancellationToken cancellationToken)
+    {
+        if (request.Amount is not decimal amount)
+        {
+            return this.ValidationProblem(new ValidationProblemDetails(
+                new Dictionary<string, string[]> { [nameof(request.Amount)] = ["Enter an opening balance."] }));
+        }
+
+        try
+        {
+            var account = await service.SetOpeningBalanceAsync(id, amount, cancellationToken);
+            return account is null ? this.NotFound() : this.Ok(Map(account));
+        }
+        catch (ArgumentException exception)
+        {
+            return this.ValidationProblem(new ValidationProblemDetails(
+                new Dictionary<string, string[]> { [nameof(request.Amount)] = [exception.Message] }));
+        }
+    }
+
+    private static AccountResponse Map(AccountDto account) => new(account.Id, account.Name, account.OpeningBalance);
 
     private ActionResult<AccountResponse> NameValidationProblem(string message)
     {

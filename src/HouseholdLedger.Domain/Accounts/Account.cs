@@ -9,6 +9,9 @@ namespace HouseholdLedger.Domain.Accounts;
 /// </summary>
 public sealed class Account
 {
+    /// <summary>The largest supported opening balance magnitude.</summary>
+    public const decimal MaximumOpeningBalance = 9999999999999999.99m;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="Account"/> class.
     /// </summary>
@@ -41,4 +44,19 @@ public sealed class Account
 
     /// <summary>Gets the invariant normalized name used for durable uniqueness.</summary>
     public string NormalizedName { get; }
+
+    /// <summary>Gets the balance before the account's recorded transactions, if configured.</summary>
+    public decimal? OpeningBalance { get; private set; }
+
+    /// <summary>Sets the balance before the account's recorded transactions.</summary>
+    /// <param name="amount">The signed opening balance.</param>
+    public void SetOpeningBalance(decimal amount)
+    {
+        if (amount < -MaximumOpeningBalance || amount > MaximumOpeningBalance || decimal.Round(amount, 2) != amount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), "The opening balance must have at most two decimal places and be within the supported range.");
+        }
+
+        this.OpeningBalance = amount;
+    }
 }

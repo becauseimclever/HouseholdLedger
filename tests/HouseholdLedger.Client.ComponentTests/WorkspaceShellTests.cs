@@ -388,6 +388,9 @@ public sealed class WorkspaceShellTests
     {
         public int ListCalls { get; private set; }
 
+        public Task<AccountResponse?> SetOpeningBalanceAsync(Guid accountId, decimal amount, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<AccountCreationResult> CreateAsync(CreateAccountRequest request, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
@@ -402,6 +405,9 @@ public sealed class WorkspaceShellTests
     private sealed class DeferredAccountsApiClient : IAccountsApiClient
     {
         public List<AccountRequest> Requests { get; } = [];
+
+        public Task<AccountResponse?> SetOpeningBalanceAsync(Guid accountId, decimal amount, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public Task<AccountCreationResult> CreateAsync(CreateAccountRequest request, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

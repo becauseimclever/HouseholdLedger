@@ -37,6 +37,14 @@
                     @if (isSelected)
                     {
                         <p class="selected-account-marker" aria-hidden="true">Selected</p>
+                        <form class="new-account-form" @onsubmit="SaveOpeningBalanceAsync" @onsubmit:preventDefault="true">
+                            <label for="opening-balance">Opening balance (@CurrentCurrencyLabel)</label>
+                            <p id="opening-balance-help">Balance before this account's recorded transactions. Use a period for decimals and a minus sign when appropriate.</p>
+                            <input id="opening-balance" type="text" inputmode="decimal" value="@openingBalanceText" @oninput="UpdateOpeningBalance" aria-describedby="@(openingBalanceError is null ? "opening-balance-help" : "opening-balance-help opening-balance-error")" aria-invalid="@(openingBalanceError is not null ? "true" : "false")" />
+                            <button type="submit" disabled="@isSavingOpeningBalance">@(isSavingOpeningBalance ? "Saving" : "Save opening balance")</button>
+                            @if (openingBalanceError is not null) { <p id="opening-balance-error" class="field-error" role="alert">@openingBalanceError</p> }
+                            @if (openingBalanceStatus is not null) { <p class="success-state" role="status">@openingBalanceStatus</p> }
+                        </form>
                     }
                 </article>
             }
@@ -67,6 +75,48 @@
 
     @if (AccountId is not null)
     {
+        @if (!historyNotFound && !historyLoadError)
+        {
+            <section class="additional-transactions" aria-labelledby="additional-transactions-heading">
+                <h2 id="additional-transactions-heading">Imported transactions and income allocations</h2>
+                <p>These can overlap expenses shown below. The expense history filters do not apply here.</p>
+                @if (isLoadingHistory)
+                {
+                    <p class="additional-state" role="status" aria-live="polite">Loading account transactions</p>
+                }
+                else if (otherTransactionsLoadError)
+                {
+                    <div class="additional-state error-state" role="alert">
+                        <p>Imported transactions and income allocations could not be loaded.</p>
+                        <button type="button" @onclick="LoadHistoryAsync">Try again</button>
+                    </div>
+                }
+                else if (otherTransactions.Count == 0)
+                {
+                    <p class="additional-state" role="status">No imported transactions or income allocations for this account.</p>
+                }
+                else
+                {
+                    <div class="history-table-region" tabindex="0">
+                        <table>
+                            <caption>Imported transactions and income allocations for @history!.Account.Name</caption>
+                            <thead><tr><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Description</th><th scope="col">Source</th></tr></thead>
+                            <tbody>
+                                @foreach (var transaction in otherTransactions)
+                                {
+                                    <tr>
+                                        <td>@transaction.Date.ToString("MMM d, yyyy", DateCulture)</td>
+                                        <td>@FormatCurrency(transaction.Amount)</td>
+                                        <td>@transaction.Description</td>
+                                        <td>@transaction.Source</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        }
         <section class="account-history" aria-labelledby="account-history-heading">
             <h2 id="account-history-heading">@(historyNotFound ? "Account not found" : historyLoadError ? "Expense history unavailable" : "Expense history")</h2>
             <p>Recorded expenses only; this is not an account balance.</p>
@@ -100,7 +150,7 @@
                         <input id="filter-maximum-amount" name="maximumAmount" type="number" min="0" step="0.01" inputmode="decimal" value="@maximumAmountText" @onchange="UpdateMaximumAmount" />
                     </div>
                     <div class="filter-field search-field">
-                        <label for="filter-search">Search transactions</label>
+                        <label for="filter-search">Search expenses</label>
                         <input id="filter-search" name="search" type="search" maxlength="100" autocomplete="off" value="@searchText" @oninput="UpdateSearch" />
                     </div>
                     <div class="filter-actions">
@@ -116,7 +166,7 @@
 
             @if (isLoadingHistory)
             {
-                <p class="history-state" role="status" aria-live="polite">Loading account transactions</p>
+                <p class="history-state" role="status" aria-live="polite">Loading expense history</p>
             }
             else if (historyNotFound)
             {
@@ -125,7 +175,7 @@
             else if (historyLoadError)
             {
                 <div class="history-state error-state" role="alert">
-                    <p>Transactions for this account could not be loaded.</p>
+                    <p>Expense history for this account could not be loaded.</p>
                     <button type="button" @onclick="LoadHistoryAsync">Try again</button>
                 </div>
             }
@@ -134,7 +184,7 @@
                 <p class="result-count" role="status" aria-live="polite">@history.Transactions.Count @(history.Transactions.Count == 1 ? "transaction" : "transactions")</p>
                 @if (history.Transactions.Count == 0)
                 {
-                    <p class="history-state" role="status">@(HasActiveFilters() ? "No transactions match these filters." : "No transactions recorded for this account.")</p>
+                    <p class="history-state" role="status">@(HasActiveFilters() ? "No expenses match these filters." : "No expenses recorded for this account.")</p>
                 }
                 else
                 {

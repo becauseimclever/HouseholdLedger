@@ -97,6 +97,9 @@ public sealed class PaySchedulesPageTests
 
     private sealed class StubAccountsApiClient : IAccountsApiClient
     {
+        public Task<AccountResponse?> SetOpeningBalanceAsync(Guid accountId, decimal amount, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<AccountCreationResult> CreateAsync(CreateAccountRequest request, CancellationToken cancellationToken) => Task.FromResult(AccountCreationResult.Success);
 
         public Task<IReadOnlyList<AccountResponse>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<AccountResponse>>([Account]);

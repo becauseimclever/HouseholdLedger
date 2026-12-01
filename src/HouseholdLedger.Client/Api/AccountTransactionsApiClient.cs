@@ -14,6 +14,16 @@ using HouseholdLedger.Api.Contracts;
 public sealed class AccountTransactionsApiClient(HttpClient httpClient) : IAccountTransactionsApiClient
 {
     /// <inheritdoc/>
+    public async Task<IReadOnlyList<LedgerEntryResponse>> ListLedgerEntriesAsync(
+        Guid accountId,
+        CancellationToken cancellationToken)
+    {
+        var entries = await httpClient.GetFromJsonAsync<LedgerEntryResponse[]>("api/v1/ledger", cancellationToken)
+            ?? throw new JsonException("The ledger response was empty.");
+        return entries.Where(entry => entry.AccountId == accountId).ToArray();
+    }
+
+    /// <inheritdoc/>
     public async Task<AccountTransactionHistoryResponse?> GetAsync(
         Guid accountId,
         CancellationToken cancellationToken)

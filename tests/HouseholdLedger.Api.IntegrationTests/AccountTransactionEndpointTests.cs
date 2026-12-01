@@ -148,6 +148,9 @@ public sealed class AccountTransactionEndpointTests
     {
         private static readonly IReadOnlyList<Account> Accounts = [Checking, Savings];
 
+        public Task<bool> SetOpeningBalanceAsync(Account account, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<Account?> FindAsync(Guid accountId, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();

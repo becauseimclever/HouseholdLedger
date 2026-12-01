@@ -46,21 +46,29 @@
         }
         @if (records.Count > 1)
         {
-            <p>@(records.Count - 1) rows found. Select the corresponding column for each field.</p>
+            <label for="header-record">Header record (blank lines are ignored)</label>
+            <input id="header-record" type="number" min="1" max="@(records.Count - 1)" @bind="headerRecord" @bind:after="ChangeHeader" />
+            @if (headerRecord < 1 || headerRecord >= records.Count)
+            {
+                <p role="alert">Choose a header record followed by at least one transaction record.</p>
+            }
+            else
+            {
+            <p>@(records.Count - headerRecord) rows found after the header. Select the corresponding column for each field.</p>
             <label for="date-column">Date column</label>
             <select id="date-column" @bind="dateColumn" @bind:after="ClearPreview">
                 <option value="-1">Choose a column</option>
-                @for (var index = 0; index < records[0].Length; index++)
+                @for (var index = 0; index < records[headerRecord - 1].Length; index++)
                 {
-                    <option value="@index">@records[0][index] (column @(index + 1))</option>
+                    <option value="@index">@records[headerRecord - 1][index] (column @(index + 1))</option>
                 }
             </select>
             <label for="description-column">Description column</label>
             <select id="description-column" @bind="descriptionColumn" @bind:after="ClearPreview">
                 <option value="-1">Choose a column</option>
-                @for (var index = 0; index < records[0].Length; index++)
+                @for (var index = 0; index < records[headerRecord - 1].Length; index++)
                 {
-                    <option value="@index">@records[0][index] (column @(index + 1))</option>
+                    <option value="@index">@records[headerRecord - 1][index] (column @(index + 1))</option>
                 }
             </select>
             <label for="amount-mode">Amount columns</label>
@@ -68,34 +76,46 @@
                 <option value="signed">Signed amount (negative is money out)</option>
                 <option value="reversed">Signed amount (positive is money out)</option>
                 <option value="split">Separate debit and credit columns</option>
+                <option value="type">Amount with Debit/Credit type column</option>
             </select>
             @if (amountMode != "split")
             {
                 <label for="amount-column">Amount column</label>
                 <select id="amount-column" @bind="amountColumn" @bind:after="ClearPreview">
                     <option value="-1">Choose a column</option>
-                    @for (var index = 0; index < records[0].Length; index++)
+                    @for (var index = 0; index < records[headerRecord - 1].Length; index++)
                     {
-                        <option value="@index">@records[0][index] (column @(index + 1))</option>
+                        <option value="@index">@records[headerRecord - 1][index] (column @(index + 1))</option>
                     }
                 </select>
+                @if (amountMode == "type")
+                {
+                    <label for="type-column">Debit/Credit type column</label>
+                    <select id="type-column" @bind="typeColumn" @bind:after="ClearPreview">
+                        <option value="-1">Choose a column</option>
+                        @for (var index = 0; index < records[headerRecord - 1].Length; index++)
+                        {
+                            <option value="@index">@records[headerRecord - 1][index] (column @(index + 1))</option>
+                        }
+                    </select>
+                }
             }
             else
             {
                 <label for="debit-column">Debit column</label>
                 <select id="debit-column" @bind="debitColumn" @bind:after="ClearPreview">
                     <option value="-1">Choose a column</option>
-                    @for (var index = 0; index < records[0].Length; index++)
+                    @for (var index = 0; index < records[headerRecord - 1].Length; index++)
                     {
-                        <option value="@index">@records[0][index] (column @(index + 1))</option>
+                        <option value="@index">@records[headerRecord - 1][index] (column @(index + 1))</option>
                     }
                 </select>
                 <label for="credit-column">Credit column</label>
                 <select id="credit-column" @bind="creditColumn" @bind:after="ClearPreview">
                     <option value="-1">Choose a column</option>
-                    @for (var index = 0; index < records[0].Length; index++)
+                    @for (var index = 0; index < records[headerRecord - 1].Length; index++)
                     {
-                        <option value="@index">@records[0][index] (column @(index + 1))</option>
+                        <option value="@index">@records[headerRecord - 1][index] (column @(index + 1))</option>
                     }
                 </select>
             }
@@ -106,6 +126,8 @@
                 <option value="yyyy-MM-dd">yyyy-MM-dd</option>
                 <option value="M/d/yyyy">M/d/yyyy</option>
                 <option value="d/M/yyyy">d/M/yyyy</option>
+                <option value="MM/dd/yy">MM/dd/yy (1950-2049)</option>
+                <option value="M/d/yy">M/d/yy (1950-2049)</option>
             </select>
             <label for="number-format">Number format</label>
             <select id="number-format" @bind="numberCulture" @bind:after="ClearPreview">
@@ -113,6 +135,7 @@
                 <option value="de-DE">1.234,56</option>
             </select>
             <button type="button" @onclick="Preview">Review transactions</button>
+            }
         }
         @if (preview.Count > 0)
         {
@@ -120,12 +143,12 @@
             <p>Possible duplicates are unchecked for review; you can select them if they are separate transactions. Invalid rows cannot be imported.</p>
             <div class="table-wrap">
                 <table>
-                    <thead><tr><th>Import</th><th>Row</th><th>Date</th><th>Description</th><th>Amount</th><th>Status</th></tr></thead>
+                    <thead><tr><th>Import</th><th>Record</th><th>Date</th><th>Description</th><th>Amount</th><th>Status</th></tr></thead>
                     <tbody>
                         @foreach (var row in preview)
                         {
                             <tr>
-                                <td><input type="checkbox" aria-label="Import row @row.Number" @bind="row.Selected" disabled="@(row.Error is not null || isSaving)" /></td>
+                                <td><input type="checkbox" aria-label="Import record @row.Number" @bind="row.Selected" disabled="@(row.Error is not null || isSaving)" /></td>
                                 <td>@row.Number</td><td>@row.Date?.ToString("yyyy-MM-dd")</td><td>@row.Description</td><td>@row.Amount</td>
                                 <td>@(row.Error ?? (row.Duplicate ? "Possible duplicate" : "Ready"))</td>
                             </tr>

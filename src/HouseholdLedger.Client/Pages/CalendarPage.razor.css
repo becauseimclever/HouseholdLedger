@@ -150,7 +150,7 @@
     line-height: 1;
 }
 
-.calendar-day-summary {
+::deep .calendar-day-summary {
     display: grid;
     color: var(--hl-text-secondary);
     font-size: 0.6875rem;
@@ -158,12 +158,12 @@
     gap: 0.25rem;
 }
 
-.calendar-day-summary > span {
+::deep .calendar-day-summary > span {
     display: grid;
     gap: 0.0625rem;
 }
 
-.calendar-day-summary strong {
+::deep .calendar-day-summary strong {
     color: var(--hl-text-primary);
     font-size: 0.75rem;
     font-weight: var(--hl-weight-control);

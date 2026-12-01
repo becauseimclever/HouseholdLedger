@@ -6,22 +6,33 @@ files and review transactions from multiple accounts in one place.
 ## Transactions and CSV import
 
 Create an account, open **Transactions**, and choose a CSV file. Select its
-separator, account, date and description columns, amount columns, date format,
-and number format. Review the parsed rows before importing. Negative amounts
-represent money out and positive amounts represent money in; the mapping can
-reverse the sign or use separate debit and credit columns.
+separator, account, header record, date and description columns, amount columns,
+date format, and number format. Review the parsed rows before importing. Negative
+amounts represent money out and positive amounts represent money in; the mapping
+can reverse the sign, use separate debit and credit columns, or use an amount
+with a `Debit`/`Credit` type column.
 
 The file must be UTF-8 (or Unicode with a byte-order mark), have a header row,
-and contain no more than 10,000 transaction rows.
+and contain no more than 10,001 nonblank records, including the header. Header
+record numbers exclude blank lines, so select a later header when a statement
+has a summary above it. Two-digit years map 00-49 to 2000-2049 and 50-99 to
+1950-1999.
 Quoted fields and embedded line breaks are supported. Invalid rows are not
-imported. Possible duplicates are unchecked for review, not automatically
+imported; explicitly supplied zero amounts are retained, but missing amounts
+are invalid. Possible duplicates are unchecked for review, not automatically
 discarded; identical-looking transactions can be genuine separate transactions.
 
 The combined view also shows previously recorded expenses and income receipt
 allocations. These may overlap imported bank transactions; income allocations
 are shown per account, not as bank-confirmed transactions. Imported transactions
-do not update the older calendar, expense classifications, or monthly budget
-reviews. Imported entries cannot yet be edited or deleted from the application.
+and income allocations are also shown on their account page, separately from
+the filterable expense history. The calendar's daily net and combined running
+balance include all three sources, so overlapping entries are counted twice.
+Set each account's opening balance on its account page: it represents the balance
+before that account's recorded transactions. The combined balance is unavailable
+until every account has an opening balance. Expense classifications and monthly
+budget reviews still use recorded expenses only. Imported entries cannot yet be
+edited or deleted from the application.
 Apply the normal database migrations before using this feature.
 
 ## Existing Budgeting Features

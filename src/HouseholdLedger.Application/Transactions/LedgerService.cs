@@ -32,7 +32,6 @@ public sealed class LedgerService(ILedgerRepository repository, IAccountReposito
         if (entries.Count is 0 or > 10000
             || entries.Any(entry => entry is null
                 || entry.Id == Guid.Empty
-                || entry.Amount == 0
                 || entry.Amount < -ExpenseTransaction.MaximumAmount
                 || entry.Amount > ExpenseTransaction.MaximumAmount
                 || decimal.Round(entry.Amount, 2) != entry.Amount
@@ -40,7 +39,7 @@ public sealed class LedgerService(ILedgerRepository repository, IAccountReposito
                 || entry.Description.Length > 200)
             || entries.Select(entry => entry.Id).Distinct().Count() != entries.Count)
         {
-            throw new ArgumentException("Import rows must have a unique identifier, date, description and nonzero amount with at most two decimal places.", nameof(entries));
+            throw new ArgumentException("Import rows must have a unique identifier, date, description and amount with at most two decimal places.", nameof(entries));
         }
 
         await repository.AddAsync(accountId, entries, cancellationToken);

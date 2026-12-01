@@ -489,6 +489,9 @@ public sealed class TransactionInspectorTests
 
         public int ListCallCount { get; private set; }
 
+        public Task<AccountResponse?> SetOpeningBalanceAsync(Guid accountId, decimal amount, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<AccountCreationResult> CreateAsync(
             CreateAccountRequest request,
             CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -529,6 +532,9 @@ public sealed class TransactionInspectorTests
         private readonly Dictionary<int, TaskCompletionSource<IReadOnlyList<AccountResponse>>> requests = [];
 
         public int ListCallCount { get; private set; }
+
+        public Task<AccountResponse?> SetOpeningBalanceAsync(Guid accountId, decimal amount, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public Task<AccountCreationResult> CreateAsync(
             CreateAccountRequest request,

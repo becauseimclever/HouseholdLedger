@@ -24,6 +24,7 @@ public sealed class LedgerServiceTests
         [
             new(Guid.NewGuid(), new DateOnly(2026, 1, 1), -5.25m, "Shop"),
             new(Guid.NewGuid(), new DateOnly(2026, 1, 2), 20m, "Deposit"),
+            new(Guid.NewGuid(), new DateOnly(2026, 1, 3), 0m, "Zero amount"),
         ];
 
         await service.ImportAsync(account.Id, rows, TestContext.Current.CancellationToken);
@@ -35,7 +36,6 @@ public sealed class LedgerServiceTests
     /// <param name="amount">The invalid amount.</param>
     /// <returns>A task representing the test.</returns>
     [Theory]
-    [InlineData(0)]
     [InlineData(1.001)]
     public async Task RejectsInvalidBatch(decimal amount)
     {
@@ -64,6 +64,9 @@ public sealed class LedgerServiceTests
 
     private sealed class AccountStub(Account account) : IAccountRepository
     {
+        public Task<bool> SetOpeningBalanceAsync(Account account, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<Account?> FindAsync(Guid accountId, CancellationToken cancellationToken) =>
             Task.FromResult(account.Id == accountId ? account : null);
 

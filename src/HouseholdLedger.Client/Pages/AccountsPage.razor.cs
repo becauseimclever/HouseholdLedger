@@ -19,14 +19,17 @@ public partial class AccountsPage : ComponentBase, IDisposable
     private readonly CancellationTokenSource lifetimeCancellation = new();
     private CancellationTokenSource? historyCancellation;
     private IReadOnlyList<AccountResponse> accounts = [];
+    private IReadOnlyList<LedgerEntryResponse> otherTransactions = [];
     private AccountTransactionHistoryResponse? history;
     private long historyRequestVersion;
     private bool accountsLoaded;
     private bool historyLoadError;
     private bool historyNotFound;
+    private bool otherTransactionsLoadError;
     private bool isLoading = true;
     private bool isLoadingHistory;
     private bool isSaving;
+    private bool isSavingOpeningBalance;
     private bool loadError;
     private AccountTransactionFilterRequest filters = new();
     private string classificationText = string.Empty;
@@ -34,6 +37,10 @@ public partial class AccountsPage : ComponentBase, IDisposable
     private string maximumAmountText = string.Empty;
     private string minimumAmountText = string.Empty;
     private string nameText = string.Empty;
+    private Guid? openingAccountId;
+    private string openingBalanceText = string.Empty;
+    private string? openingBalanceError;
+    private string? openingBalanceStatus;
     private string? nameError;
     private string searchText = string.Empty;
     private string? saveError;
@@ -128,6 +135,15 @@ public partial class AccountsPage : ComponentBase, IDisposable
             this.accountsLoaded = true;
         }
 
+        if (this.openingAccountId != this.AccountId)
+        {
+            this.openingAccountId = this.AccountId;
+            var account = this.accounts.FirstOrDefault(item => item.Id == this.AccountId);
+            this.openingBalanceText = account?.OpeningBalance?.ToString("0.00", CultureInfo.InvariantCulture) ?? string.Empty;
+            this.openingBalanceError = null;
+            this.openingBalanceStatus = null;
+        }
+
         this.RestoreFiltersFromQuery();
         await this.LoadHistoryAsync();
     }
@@ -210,6 +226,66 @@ public partial class AccountsPage : ComponentBase, IDisposable
         this.nameError = null;
     }
 
+    private void UpdateOpeningBalance(ChangeEventArgs eventArgs)
+    {
+        this.openingBalanceText = eventArgs.Value?.ToString() ?? string.Empty;
+        this.openingBalanceError = null;
+        this.openingBalanceStatus = null;
+    }
+
+    private async Task SaveOpeningBalanceAsync()
+    {
+        this.openingBalanceError = null;
+        this.openingBalanceStatus = null;
+        if (this.AccountId is not Guid accountId || this.isSavingOpeningBalance)
+        {
+            return;
+        }
+
+        const NumberStyles styles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite;
+        if (!decimal.TryParse(this.openingBalanceText, styles, CultureInfo.InvariantCulture, out var amount)
+            || amount < -9999999999999999.99m || amount > 9999999999999999.99m
+            || decimal.Round(amount, 2) != amount)
+        {
+            this.openingBalanceError = "Enter a signed balance with at most two decimal places.";
+            return;
+        }
+
+        this.isSavingOpeningBalance = true;
+        try
+        {
+            var updated = await this.AccountsApiClient.SetOpeningBalanceAsync(accountId, amount, this.lifetimeCancellation.Token);
+            if (updated is null)
+            {
+                if (this.AccountId == accountId)
+                {
+                    this.openingBalanceError = "The account no longer exists.";
+                }
+
+                return;
+            }
+
+            this.accounts = this.accounts.Select(account => account.Id == accountId ? updated : account).ToArray();
+            this.AccountCatalogState.NotifyChanged();
+            if (this.AccountId == accountId)
+            {
+                this.openingBalanceText = amount.ToString("0.00", CultureInfo.InvariantCulture);
+                this.openingBalanceStatus = "Opening balance saved.";
+            }
+        }
+        catch (Exception exception) when (IsApiFailure(exception))
+        {
+            if (this.AccountId == accountId)
+            {
+                this.openingBalanceError = "The opening balance could not be saved. Try again.";
+            }
+        }
+        finally
+        {
+            this.isSavingOpeningBalance = false;
+        }
+    }
+
     private void UpdateFrom(ChangeEventArgs eventArgs) => this.fromText = FormatDateInput(eventArgs.Value);
 
     private void UpdateTo(ChangeEventArgs eventArgs) => this.toText = FormatDateInput(eventArgs.Value);
@@ -251,7 +327,10 @@ public partial class AccountsPage : ComponentBase, IDisposable
         this.historyCancellation?.Dispose();
         this.historyCancellation = CancellationTokenSource.CreateLinkedTokenSource(this.lifetimeCancellation.Token);
         var requestVersion = ++this.historyRequestVersion;
+        var cancellationToken = this.historyCancellation.Token;
         this.history = null;
+        this.otherTransactions = [];
+        this.otherTransactionsLoadError = false;
         this.historyLoadError = false;
         this.historyNotFound = false;
         this.isLoadingHistory = this.AccountId is not null;
@@ -266,7 +345,7 @@ public partial class AccountsPage : ComponentBase, IDisposable
             var response = await this.AccountTransactionsApiClient.GetAsync(
                 accountId,
                 this.filters,
-                this.historyCancellation.Token);
+                cancellationToken);
             if (requestVersion != this.historyRequestVersion)
             {
                 return;
@@ -274,11 +353,29 @@ public partial class AccountsPage : ComponentBase, IDisposable
 
             this.history = response;
             this.historyNotFound = response is null;
+            if (response is not null)
+            {
+                try
+                {
+                    var entries = await this.AccountTransactionsApiClient.ListLedgerEntriesAsync(accountId, cancellationToken);
+                    if (requestVersion == this.historyRequestVersion)
+                    {
+                        this.otherTransactions = entries.Where(entry => entry.Source != "Expense").ToArray();
+                    }
+                }
+                catch (Exception exception) when (IsApiFailure(exception))
+                {
+                    if (requestVersion == this.historyRequestVersion && !cancellationToken.IsCancellationRequested)
+                    {
+                        this.otherTransactionsLoadError = true;
+                    }
+                }
+            }
         }
         catch (Exception exception) when (IsApiFailure(exception))
         {
             if (requestVersion == this.historyRequestVersion
-                && !this.historyCancellation.IsCancellationRequested)
+                && !cancellationToken.IsCancellationRequested)
             {
                 this.historyLoadError = true;
             }

@@ -57,8 +57,13 @@ public sealed class LedgerRecoveryRepositoryTests
             await using (var setup = new HouseholdLedgerDbContext(options))
             {
                 await setup.GetService<IMigrator>().MigrateAsync("20261004044748_AddMonthlyBudgetPlansAndConfirmedIncome", cancellationToken);
-                setup.Accounts.AddRange(checking, savings, cash);
-                await setup.SaveChangesAsync(cancellationToken);
+                foreach (var account in new[] { checking, savings, cash })
+                {
+                    await setup.Database.ExecuteSqlInterpolatedAsync(
+                        $"INSERT INTO accounts (id, name, normalized_name) VALUES ({account.Id}, {account.Name}, {account.NormalizedName})",
+                        cancellationToken);
+                }
+
                 await new IncomeScheduleRepository(setup).AddReceiptAsync(legacyReceipt, cancellationToken);
                 await setup.Database.MigrateAsync(cancellationToken);
                 Assert.False(setup.Database.HasPendingModelChanges());

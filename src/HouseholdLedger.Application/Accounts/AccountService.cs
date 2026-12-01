@@ -35,5 +35,22 @@ public sealed class AccountService(IAccountRepository repository)
             .ToArray();
     }
 
-    private static AccountDto Map(Account account) => new(account.Id, account.Name);
+    /// <summary>Sets an account's balance before its recorded transactions.</summary>
+    /// <param name="accountId">The account identifier.</param>
+    /// <param name="amount">The signed opening balance.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The updated account, or null when it does not exist.</returns>
+    public async Task<AccountDto?> SetOpeningBalanceAsync(Guid accountId, decimal amount, CancellationToken cancellationToken)
+    {
+        var account = await repository.FindAsync(accountId, cancellationToken);
+        if (account is null)
+        {
+            return null;
+        }
+
+        account.SetOpeningBalance(amount);
+        return await repository.SetOpeningBalanceAsync(account, cancellationToken) ? Map(account) : null;
+    }
+
+    private static AccountDto Map(Account account) => new(account.Id, account.Name, account.OpeningBalance);
 }

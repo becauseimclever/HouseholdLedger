@@ -57,14 +57,15 @@ public sealed class LedgerRepositoryTests
                     cancellationToken);
                 await new LedgerRepository(setup).AddAsync(
                     account.Id,
-                    [new ImportEntry(Guid.NewGuid(), date, -7m, "Bank")],
+                    [new ImportEntry(Guid.NewGuid(), date, -7m, "Bank"), new ImportEntry(Guid.NewGuid(), date, 0m, "Zero amount")],
                     cancellationToken);
             }
 
             await using var verification = new HouseholdLedgerDbContext(options);
             var entries = await new LedgerRepository(verification).ListAsync(cancellationToken);
-            Assert.Equal(3, entries.Count);
+            Assert.Equal(4, entries.Count);
             Assert.Contains(entries, item => item.Source == "Import" && item.Amount == -7m && item.Description == "Bank");
+            Assert.Contains(entries, item => item.Source == "Import" && item.Amount == 0m && item.Description == "Zero amount");
             Assert.Contains(entries, item => item.Source == "Expense" && item.Amount == -5m && item.Description == "Shop");
             Assert.Contains(entries, item => item.Source == "Income receipt allocation" && item.Amount == 10m);
         }

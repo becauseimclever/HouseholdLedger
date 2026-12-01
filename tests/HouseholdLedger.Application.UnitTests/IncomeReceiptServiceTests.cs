@@ -63,6 +63,9 @@ public sealed class IncomeReceiptServiceTests
 
     private sealed class AccountRepository(Account account) : IAccountRepository
     {
+        public Task<bool> SetOpeningBalanceAsync(Account account, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<Account?> FindAsync(Guid accountId, CancellationToken cancellationToken) =>
             Task.FromResult(accountId == account.Id ? account : null);
 

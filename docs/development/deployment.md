@@ -97,6 +97,20 @@ docker compose up -d ledger
 docker compose ps
 ```
 
+For an ARM64 release image instead of building locally, set `HL_IMAGE` in
+`.env` to the versioned image named in the release notes, then use:
+
+```powershell
+docker compose pull ledger
+docker compose up -d database
+docker compose run --rm --no-build ledger --migrate-database
+docker compose up -d --no-build ledger
+docker compose ps
+```
+
+Use the Compose configuration from the matching release. Prerelease images
+have not completed the production acceptance described below.
+
 Check every exit code before proceeding. The migration command applies checked
 EF Core migrations and exits; it adds no sample records. Ordinary startup never
 migrates or seeds. Do not use `--initialize-development-database` in a real

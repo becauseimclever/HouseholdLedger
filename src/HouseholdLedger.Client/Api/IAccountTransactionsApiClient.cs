@@ -24,4 +24,10 @@ public interface IAccountTransactionsApiClient
         Guid accountId,
         AccountTransactionFilterRequest filters,
         CancellationToken cancellationToken) => this.GetAsync(accountId, cancellationToken);
+
+    /// <summary>Gets ledger entries associated with the selected account.</summary>
+    /// <param name="accountId">The selected account identifier.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The account's ledger entries.</returns>
+    Task<IReadOnlyList<LedgerEntryResponse>> ListLedgerEntriesAsync(Guid accountId, CancellationToken cancellationToken);
 }

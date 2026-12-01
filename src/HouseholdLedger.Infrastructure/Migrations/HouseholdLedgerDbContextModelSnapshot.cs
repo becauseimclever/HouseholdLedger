@@ -40,13 +40,20 @@ namespace HouseholdLedger.Infrastructure.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("normalized_name");
 
+                    b.Property<decimal?>("OpeningBalance")
+                        .HasColumnType("numeric")
+                        .HasColumnName("opening_balance");
+
                     b.HasKey("Id");
 
                     b.HasIndex("NormalizedName")
                         .IsUnique()
                         .HasDatabaseName("ux_accounts_normalized_name");
 
-                    b.ToTable("accounts", (string)null);
+                    b.ToTable("accounts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_accounts_opening_balance", "opening_balance IS NULL OR (abs(opening_balance) <= 9999999999999999.99 AND opening_balance = round(opening_balance, 2))");
+                        });
                 });
 
             modelBuilder.Entity("HouseholdLedger.Domain.Settings.GlobalSettings", b =>
@@ -172,7 +179,7 @@ namespace HouseholdLedger.Infrastructure.Migrations
 
                     b.ToTable("imported_transactions", null, t =>
                         {
-                            t.HasCheckConstraint("ck_imported_transactions_amount", "amount <> 0 AND abs(amount) <= 9999999999999999.99 AND amount = round(amount, 2)");
+                            t.HasCheckConstraint("ck_imported_transactions_amount", "abs(amount) <= 9999999999999999.99 AND amount = round(amount, 2)");
                         });
                 });
 

@@ -341,6 +341,9 @@ public sealed class ConfirmIncomePageTests
 
         public HttpRequestException? Failure { get; set; }
 
+        public Task<AccountResponse?> SetOpeningBalanceAsync(Guid accountId, decimal amount, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<AccountResponse>> ListAsync(CancellationToken cancellationToken) =>
             this.Failure is not null ? Task.FromException<IReadOnlyList<AccountResponse>>(this.Failure) : Task.FromResult(this.Accounts);
 
