@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.402 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
 WORKDIR /source
 COPY . .
 RUN dotnet restore src/HouseholdLedger.Api/HouseholdLedger.Api.csproj --locked-mode
