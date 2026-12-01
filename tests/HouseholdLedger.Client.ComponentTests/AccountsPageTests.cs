@@ -147,7 +147,7 @@ public sealed class AccountsPageTests
     /// <summary>Verifies an existing history view responds to the shared display-currency state.</summary>
     /// <returns>A task representing the test.</returns>
     [Fact]
-    public async Task CurrencyChangeRerendersVisibleHistoryAndFilterLabels()
+    public async Task CurrencyConfirmationRerendersVisibleHistoryAndFilterLabels()
     {
         using var context = new BunitContext();
         context.Services.AddScoped<AccountCatalogState>();
@@ -164,19 +164,12 @@ public sealed class AccountsPageTests
             .AddChildContent<AccountsPage>(childParameters => childParameters.Add(page => page.AccountId, account.Id)));
 
         component.WaitForAssertion(() => Assert.Equal("$82.45", component.Find("tbody tr").Children[1].TextContent));
-        await currencyState.SaveCurrencyAsync("EUR", CancellationToken.None);
+        await currencyState.ConfirmCurrencyAsync("EUR", CancellationToken.None);
 
         component.WaitForAssertion(() => Assert.Multiple(
             () => Assert.Equal("82,45 €", component.Find("tbody tr").Children[1].TextContent),
             () => Assert.Equal("Minimum amount (EUR)", component.Find("label[for='filter-minimum-amount']").TextContent),
             () => Assert.Equal("Maximum amount (EUR)", component.Find("label[for='filter-maximum-amount']").TextContent)));
-
-        await currencyState.SaveCurrencyAsync("XXX", CancellationToken.None);
-
-        component.WaitForAssertion(() => Assert.Multiple(
-            () => Assert.Equal("¤82.45", component.Find("tbody tr").Children[1].TextContent),
-            () => Assert.Equal("Minimum amount (¤)", component.Find("label[for='filter-minimum-amount']").TextContent),
-            () => Assert.Equal("Maximum amount (¤)", component.Find("label[for='filter-maximum-amount']").TextContent)));
     }
 
     /// <summary>Verifies empty, missing, and retryable unavailable states remain distinct.</summary>
@@ -388,15 +381,15 @@ public sealed class AccountsPageTests
         public Task<GlobalSettingsResponse> GetAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(new GlobalSettingsResponse("USD", "workbench-dark"));
+            return Task.FromResult(new GlobalSettingsResponse("USD", "workbench-dark", false));
         }
 
-        public Task<GlobalSettingsResponse> UpdateCurrencyAsync(
-            string displayCurrency,
+        public Task<GlobalSettingsResponse> ConfirmCurrencyAsync(
+            string currency,
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(new GlobalSettingsResponse(displayCurrency, "workbench-dark"));
+            return Task.FromResult(new GlobalSettingsResponse(currency, "workbench-dark", true));
         }
 
         public Task<GlobalSettingsResponse> UpdateThemeAsync(
@@ -404,7 +397,7 @@ public sealed class AccountsPageTests
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(new GlobalSettingsResponse("USD", theme));
+            return Task.FromResult(new GlobalSettingsResponse("USD", theme, true));
         }
     }
 

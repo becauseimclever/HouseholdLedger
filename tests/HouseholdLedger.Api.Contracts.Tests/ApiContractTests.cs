@@ -469,7 +469,7 @@ public sealed class ApiContractTests
             () => Assert.Equal("#/components/schemas/GlobalSettingsResponse", responseReference),
             () => Assert.Equal("#/components/schemas/UpdateGlobalSettingsRequest", requestReference),
             () => Assert.Equal("#/components/schemas/UpdateThemeRequest", themeRequestReference),
-            () => Assert.Equal(["displayCurrency", "theme"], responseRequired),
+            () => Assert.Equal(["displayCurrency", "theme", "currencyConfirmed"], responseRequired),
             () => Assert.Equal(["displayCurrency"], requestRequired),
             () => Assert.Equal(["theme"], themeRequestRequired),
             () => Assert.True(updateResponses.TryGetProperty("200", out _)),

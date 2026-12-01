@@ -26,28 +26,42 @@ public sealed class GlobalSettingsController(GlobalSettingsService service) : Co
         return this.Ok(Map(settings));
     }
 
-    /// <summary>Persists the global display currency.</summary>
+    /// <summary>Confirms the household currency exactly once.</summary>
     /// <param name="request">The requested settings.</param>
     /// <param name="cancellationToken">The request cancellation token.</param>
     /// <returns>The authoritative saved settings.</returns>
     [HttpPut]
     [ProducesResponseType<GlobalSettingsResponse>(StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<ActionResult<GlobalSettingsResponse>> Update(
         UpdateGlobalSettingsRequest request,
         CancellationToken cancellationToken)
     {
-        if (!TryParseCurrencyCode(request.DisplayCurrency, out var displayCurrency))
+        if (!TryParseCurrencyCode(request.DisplayCurrency, out var currency)
+            || currency == DisplayCurrency.XXX)
         {
             return this.ValidationProblem(new ValidationProblemDetails(
                 new Dictionary<string, string[]>
                 {
-                    [nameof(request.DisplayCurrency)] = ["Choose a supported display currency."],
+                    [nameof(request.DisplayCurrency)] = ["Choose a supported named currency."],
                 }));
         }
 
-        var settings = await service.UpdateCurrencyAsync(displayCurrency, cancellationToken);
-        return this.Ok(Map(settings));
+        try
+        {
+            var settings = await service.ConfirmCurrencyAsync(currency, cancellationToken);
+            return this.Ok(Map(settings));
+        }
+        catch (InvalidOperationException exception)
+        {
+            return this.Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Household currency already confirmed",
+                Detail = exception.Message,
+            });
+        }
     }
 
     /// <summary>Persists the global workbench theme without changing currency.</summary>
@@ -75,7 +89,7 @@ public sealed class GlobalSettingsController(GlobalSettingsService service) : Co
     }
 
     private static GlobalSettingsResponse Map(GlobalSettingsDto settings) =>
-        new(settings.DisplayCurrency.ToString(), WorkbenchThemeCode.ToCode(settings.Theme));
+        new(settings.DisplayCurrency.ToString(), WorkbenchThemeCode.ToCode(settings.Theme), settings.CurrencyConfirmed);
 
     private static bool TryParseCurrencyCode(string? value, out DisplayCurrency displayCurrency)
     {

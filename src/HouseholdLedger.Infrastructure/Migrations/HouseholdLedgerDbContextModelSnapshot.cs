@@ -55,6 +55,12 @@ namespace HouseholdLedger.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("id");
 
+                    b.Property<bool>("CurrencyConfirmed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("currency_confirmed");
+
                     b.Property<string>("DisplayCurrency")
                         .IsRequired()
                         .HasMaxLength(3)
@@ -133,6 +139,40 @@ namespace HouseholdLedger.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_expense_transactions_amount_scale", "amount = round(amount, 2)");
 
                             t.HasCheckConstraint("ck_expense_transactions_classification", "classification IN ('Necessities', 'Optional', 'Culture', 'Unexpected')");
+                        });
+                });
+
+            modelBuilder.Entity("HouseholdLedger.Infrastructure.Persistence.ImportedTransactionRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric")
+                        .HasColumnName("amount");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("ledger_date");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("imported_transactions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_imported_transactions_amount", "amount <> 0 AND abs(amount) <= 9999999999999999.99 AND amount = round(amount, 2)");
                         });
                 });
 
@@ -399,6 +439,15 @@ namespace HouseholdLedger.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("HouseholdLedger.Domain.Transactions.ExpenseTransaction", b =>
+                {
+                    b.HasOne("HouseholdLedger.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HouseholdLedger.Infrastructure.Persistence.ImportedTransactionRecord", b =>
                 {
                     b.HasOne("HouseholdLedger.Domain.Accounts.Account", null)
                         .WithMany()

@@ -33,6 +33,12 @@
             </div>
             <ul class="workspace-navigation-list @(navigationExpanded ? null : "workspace-navigation-rail-list")">
                 <li>
+                    <NavLink href="/transactions" Match="NavLinkMatch.All" class="workspace-navigation-link" aria-label="Transactions" title="Transactions">
+                        <span class="navigation-icon" aria-hidden="true"><Blazicons.Blazicon Svg="Blazicons.Lucide.WalletCards" /></span>
+                        <span class="navigation-label">Transactions</span>
+                    </NavLink>
+                </li>
+                <li>
                     <NavLink href="/" Match="NavLinkMatch.All" class="workspace-navigation-link" aria-label="Calendar" title="Calendar">
                         <span class="navigation-icon" aria-hidden="true"><Blazicons.Blazicon Svg="Blazicons.Lucide.CalendarDays" /></span>
                         <span class="navigation-label">Calendar</span>

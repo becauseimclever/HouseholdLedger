@@ -315,6 +315,7 @@ public sealed class PayScheduleEndpointTests
         {
             builder.ConfigureServices(services =>
             {
+                ApiTestClient.ConfigureConfirmedCurrency(services);
                 services.AddScoped<IncomeScheduleService>();
                 services.AddScoped<IncomeReceiptService>();
                 services.AddScoped<MonthlyBudgetPlanService>();

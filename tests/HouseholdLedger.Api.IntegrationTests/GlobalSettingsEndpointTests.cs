@@ -19,7 +19,7 @@ using Xunit;
 /// <summary>Verifies global settings through the ASP.NET Core host.</summary>
 public sealed class GlobalSettingsEndpointTests
 {
-    /// <summary>Verifies missing settings return USD without persistence.</summary>
+    /// <summary>Verifies missing settings are not treated as a confirmed USD choice.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Fact]
     public async Task GetReturnsUsdWhenNoSettingsExist()
@@ -34,13 +34,14 @@ public sealed class GlobalSettingsEndpointTests
         Assert.Multiple(
             () => Assert.Equal("USD", settings!.DisplayCurrency),
             () => Assert.Equal("workbench-dark", settings!.Theme),
+            () => Assert.False(settings!.CurrencyConfirmed),
             () => Assert.Equal(0, factory.Repository.UpsertCallCount));
     }
 
-    /// <summary>Verifies supported updates persist and return the authoritative setting.</summary>
+    /// <summary>Verifies first confirmation persists the authoritative currency.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Fact]
-    public async Task PutPersistsSupportedCurrency()
+    public async Task PutConfirmsSupportedCurrencyOnce()
     {
         await using var factory = new GlobalSettingsApiFactory();
         using var client = ApiTestClient.Create(factory);
@@ -51,18 +52,25 @@ public sealed class GlobalSettingsEndpointTests
             TestContext.Current.CancellationToken);
         var settings = await response.Content.ReadFromJsonAsync<GlobalSettingsResponse>(
             TestContext.Current.CancellationToken);
+        using var secondResponse = await client.PutAsJsonAsync(
+            "/api/v1/settings",
+            new UpdateGlobalSettingsRequest("CAD"),
+            TestContext.Current.CancellationToken);
 
         Assert.Multiple(
             () => Assert.Equal(HttpStatusCode.OK, response.StatusCode),
             () => Assert.Equal("EUR", settings!.DisplayCurrency),
+            () => Assert.True(settings!.CurrencyConfirmed),
             () => Assert.Equal("workbench-dark", settings!.Theme),
-            () => Assert.Equal(DisplayCurrency.EUR, factory.Repository.Settings!.DisplayCurrency));
+            () => Assert.Equal(DisplayCurrency.EUR, factory.Repository.Settings!.DisplayCurrency),
+            () => Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode),
+            () => Assert.Equal(1, factory.Repository.UpsertCallCount));
     }
 
-    /// <summary>Verifies the explicit generic display value persists through the existing contract.</summary>
+    /// <summary>Verifies generic display is not accepted as a ledger currency.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Fact]
-    public async Task PutPersistsGenericDisplay()
+    public async Task PutRejectsGenericDisplay()
     {
         await using var factory = new GlobalSettingsApiFactory();
         using var client = ApiTestClient.Create(factory);
@@ -71,13 +79,10 @@ public sealed class GlobalSettingsEndpointTests
             "/api/v1/settings",
             new UpdateGlobalSettingsRequest("xxx"),
             TestContext.Current.CancellationToken);
-        var settings = await response.Content.ReadFromJsonAsync<GlobalSettingsResponse>(
-            TestContext.Current.CancellationToken);
-
         Assert.Multiple(
-            () => Assert.Equal(HttpStatusCode.OK, response.StatusCode),
-            () => Assert.Equal("XXX", settings!.DisplayCurrency),
-            () => Assert.Equal(DisplayCurrency.XXX, factory.Repository.Settings!.DisplayCurrency));
+            () => Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode),
+            () => Assert.Null(factory.Repository.Settings),
+            () => Assert.Equal(0, factory.Repository.UpsertCallCount));
     }
 
     /// <summary>Verifies unsupported updates return validation details without persistence.</summary>
@@ -163,12 +168,35 @@ public sealed class GlobalSettingsEndpointTests
             () => Assert.Equal(0, factory.Repository.UpsertCallCount));
     }
 
+    /// <summary>Verifies monetary writes are rejected until currency is confirmed.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Fact]
+    public async Task MonetaryWriteRequiresConfirmedCurrency()
+    {
+        await using var factory = new GlobalSettingsApiFactory();
+        using var client = ApiTestClient.Create(factory);
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/v1/accounts",
+            new CreateAccountRequest("Checking"),
+            TestContext.Current.CancellationToken);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(
+            TestContext.Current.CancellationToken);
+
+        Assert.Multiple(
+            () => Assert.Equal(HttpStatusCode.Conflict, response.StatusCode),
+            () => Assert.Equal("Household currency is not confirmed", problem!.Title));
+    }
+
     private sealed class GlobalSettingsApiFactory : WebApplicationFactory<Program>
     {
         public StubGlobalSettingsRepository Repository { get; } = new();
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            builder.UseSetting(
+                "ConnectionStrings:HouseholdLedger",
+                "Host=localhost;Database=ledger;Username=test;Password=test");
             builder.UseContentRoot(Path.Combine(FindRepositoryRoot(), "src", "HouseholdLedger.Api"));
             builder.ConfigureServices(services =>
             {
@@ -203,15 +231,20 @@ public sealed class GlobalSettingsEndpointTests
             return Task.FromResult(this.Settings);
         }
 
-        public Task<GlobalSettings> UpsertCurrencyAsync(
+        public Task<GlobalSettings?> TryConfirmCurrencyAsync(
             DisplayCurrency displayCurrency,
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (this.Settings?.CurrencyConfirmed == true)
+            {
+                return Task.FromResult<GlobalSettings?>(null);
+            }
+
             this.UpsertCallCount++;
             this.Settings ??= new GlobalSettings(displayCurrency);
-            this.Settings.ChangeDisplayCurrency(displayCurrency);
-            return Task.FromResult(this.Settings);
+            this.Settings.ConfirmCurrency(displayCurrency);
+            return Task.FromResult<GlobalSettings?>(this.Settings);
         }
 
         public Task<GlobalSettings> UpsertThemeAsync(

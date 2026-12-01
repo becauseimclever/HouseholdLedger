@@ -23,6 +23,13 @@ B04 evidence exists.
 | Feature | Status | Outcome |
 | --- | --- | --- |
 | [029](029-establish-performance-benchmark-suite.md) | Deferred | Measure and protect production performance and memory efficiency with repeatable benchmarks. |
+| [038](038-weekly-kakeibo-and-paycheck-distribution.md) | Planned | Configure weekly Kakeibo boundaries, distribute a realized paycheck across accounts, and review the first completed week. |
+| [039](039-schedule-and-reconcile-known-bills.md) | Planned follow-up | Plan recurring bills against an account and weekly interval, then reconcile each expectation to a separately recorded actual expense. |
+| [040](040-confirm-fixed-household-currency.md) | In progress | Confirm one immutable household currency before monetary records can be written. |
+
+Features 038 and 039 capture newly approved Kakeibo outcomes. The dated
+ideology audit below remains historical guidance, not a claim that these
+outcomes are already implemented.
 
 [Completed Feature 024](archive/024-plan-and-review-a-month-with-intention.md)
 centers a deliberate monthly plan and review. Schedules may help
@@ -68,7 +75,7 @@ or test suite, and it does not claim all acceptance criteria are verified.
 
 ## Next Feature Number
 
-Use **Feature 038** for the next approved outcome. New features should state one
+Use **Feature 041** for the next approved outcome. New features should state one
 user-observable result, the minimum cross-layer responsibilities needed for it,
 bounded acceptance criteria, and proportionate validation. They do not require
 implementation waves, specialist assignment ceremony, or a separate final audit

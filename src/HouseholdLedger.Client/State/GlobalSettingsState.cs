@@ -23,6 +23,9 @@ public sealed class GlobalSettingsState(IGlobalSettingsApiClient apiClient) : ID
     /// <summary>Gets the effective currency code.</summary>
     public string CurrentCode { get; private set; } = MoneyFormatter.DefaultCurrencyCode;
 
+    /// <summary>Gets a value indicating whether the household currency is confirmed.</summary>
+    public bool CurrencyConfirmed { get; private set; }
+
     /// <summary>Gets the effective theme identifier.</summary>
     public string CurrentTheme { get; private set; } = ThemeCatalog.DefaultTheme;
 
@@ -60,19 +63,20 @@ public sealed class GlobalSettingsState(IGlobalSettingsApiClient apiClient) : ID
     /// <returns>A task representing the load.</returns>
     public Task ReloadAsync(CancellationToken cancellationToken) => this.GetOrStartLoad(cancellationToken);
 
-    /// <summary>Persists and publishes a supported display currency.</summary>
-    /// <param name="currencyCode">The supported currency code.</param>
+    /// <summary>Confirms and publishes a supported named household currency.</summary>
+    /// <param name="currencyCode">The supported named currency code.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The authoritative saved currency code.</returns>
-    public async Task<string> SaveCurrencyAsync(string currencyCode, CancellationToken cancellationToken)
+    public async Task<string> ConfirmCurrencyAsync(string currencyCode, CancellationToken cancellationToken)
     {
-        if (!MoneyFormatter.IsSupported(currencyCode))
+        if (!MoneyFormatter.IsSupported(currencyCode)
+            || string.Equals(currencyCode, "XXX", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException("Choose a supported display currency.", nameof(currencyCode));
+            throw new ArgumentException("Choose a supported named currency.", nameof(currencyCode));
         }
 
         var response = await this.SaveAsync(
-            token => apiClient.UpdateCurrencyAsync(currencyCode, token),
+            token => apiClient.ConfirmCurrencyAsync(currencyCode, token),
             cancellationToken);
         return response.DisplayCurrency;
     }
@@ -191,6 +195,12 @@ public sealed class GlobalSettingsState(IGlobalSettingsApiClient apiClient) : ID
             throw new JsonException("The server returned an unsupported display currency.");
         }
 
+        if (response.CurrencyConfirmed
+            && string.Equals(response.DisplayCurrency, "XXX", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new JsonException("The server returned a generic display without a confirmed ledger currency.");
+        }
+
         if (!ThemeCatalog.IsSupported(response.Theme))
         {
             throw new JsonException("The server returned an unsupported workbench theme.");
@@ -198,6 +208,7 @@ public sealed class GlobalSettingsState(IGlobalSettingsApiClient apiClient) : ID
 
         this.CurrentCode = response.DisplayCurrency.ToUpperInvariant();
         this.CurrentTheme = response.Theme.ToLowerInvariant();
+        this.CurrencyConfirmed = response.CurrencyConfirmed;
         this.IsLoaded = true;
         this.LoadFailed = false;
         this.Changed?.Invoke();

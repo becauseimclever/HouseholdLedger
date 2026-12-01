@@ -243,7 +243,7 @@
         "tags": [
           "GlobalSettings"
         ],
-        "summary": "Persists the global display currency.",
+        "summary": "Confirms the household currency exactly once.",
         "requestBody": {
           "description": "The request cancellation token.",
           "content": {
@@ -282,6 +282,16 @@
               "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -570,6 +580,131 @@
               "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Lists all imported and previously recorded entries.",
+        "responses": {
+          "200": {
+            "description": "The combined ledger.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LedgerEntryResponse"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LedgerEntryResponse"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LedgerEntryResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ledger/imports": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Imports the selected transactions into an account.",
+        "requestBody": {
+          "description": "The request cancellation token.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportTransactionsRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportTransactionsRequest"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportTransactionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "pattern": "^-?(?:0|[1-9]\\d*)$",
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "format": "int32"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "pattern": "^-?(?:0|[1-9]\\d*)$",
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "format": "int32"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "pattern": "^-?(?:0|[1-9]\\d*)$",
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "format": "int32"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
                 }
               }
             }
@@ -1781,7 +1916,8 @@
       "GlobalSettingsResponse": {
         "required": [
           "displayCurrency",
-          "theme"
+          "theme",
+          "currencyConfirmed"
         ],
         "type": "object",
         "properties": {
@@ -1792,6 +1928,10 @@
           "theme": {
             "type": "string",
             "description": "The supported workbench theme identifier."
+          },
+          "currencyConfirmed": {
+            "type": "boolean",
+            "description": "Whether the owner confirmed the household ledger currency."
           }
         },
         "description": "Represents the authoritative global application settings."
@@ -1808,6 +1948,57 @@
           }
         },
         "description": "Describes API service availability."
+      },
+      "ImportTransactionRequest": {
+        "required": [
+          "id",
+          "date",
+          "amount",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "description": "One reviewed bank transaction with a stable import identifier."
+      },
+      "ImportTransactionsRequest": {
+        "required": [
+          "accountId",
+          "transactions"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportTransactionRequest"
+            }
+          }
+        },
+        "description": "Reviewed transactions for one account."
       },
       "IncomeAllocationRequest": {
         "required": [
@@ -1903,6 +2094,50 @@
           }
         },
         "description": "Describes a confirmed income receipt."
+      },
+      "LedgerEntryResponse": {
+        "required": [
+          "id",
+          "accountId",
+          "accountName",
+          "date",
+          "amount",
+          "description",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "description": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "description": "One entry in the combined transaction view."
       },
       "MonthlyBudgetPlanRequest": {
         "required": [
@@ -2583,6 +2818,9 @@
     },
     {
       "name": "IncomeReceipts"
+    },
+    {
+      "name": "Ledger"
     },
     {
       "name": "MonthlyBudgetPlan"

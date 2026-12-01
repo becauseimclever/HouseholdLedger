@@ -21,21 +21,22 @@ public sealed class GlobalSettingsRepository(HouseholdLedgerDbContext dbContext)
     }
 
     /// <inheritdoc/>
-    public async Task<GlobalSettings> UpsertCurrencyAsync(
-        DisplayCurrency displayCurrency,
+    public async Task<GlobalSettings?> TryConfirmCurrencyAsync(
+        DisplayCurrency currency,
         CancellationToken cancellationToken)
     {
-        var currencyCode = displayCurrency.ToString();
+        var currencyCode = currency.ToString();
         var defaultTheme = WorkbenchThemeCode.Default;
         FormattableString command = $$"""
-                        INSERT INTO global_settings (id, display_currency, theme)
-                        VALUES ({{GlobalSettings.SingletonId}}, {{currencyCode}}, {{defaultTheme}})
+                        INSERT INTO global_settings (id, display_currency, theme, currency_confirmed)
+                        VALUES ({{GlobalSettings.SingletonId}}, {{currencyCode}}, {{defaultTheme}}, TRUE)
                         ON CONFLICT (id) DO UPDATE
-                        SET display_currency = EXCLUDED.display_currency
+                        SET display_currency = EXCLUDED.display_currency,
+                            currency_confirmed = TRUE
+                        WHERE global_settings.currency_confirmed = FALSE
             """;
-        await dbContext.Database.ExecuteSqlInterpolatedAsync(command, cancellationToken);
-
-        return await this.GetPersistedAsync(cancellationToken);
+        var rowsAffected = await dbContext.Database.ExecuteSqlInterpolatedAsync(command, cancellationToken);
+        return rowsAffected == 0 ? null : await this.GetPersistedAsync(cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -46,8 +47,8 @@ public sealed class GlobalSettingsRepository(HouseholdLedgerDbContext dbContext)
         var themeCode = WorkbenchThemeCode.ToCode(theme);
         var defaultCurrency = DisplayCurrency.USD.ToString();
         FormattableString command = $$"""
-                        INSERT INTO global_settings (id, display_currency, theme)
-                        VALUES ({{GlobalSettings.SingletonId}}, {{defaultCurrency}}, {{themeCode}})
+                        INSERT INTO global_settings (id, display_currency, theme, currency_confirmed)
+                        VALUES ({{GlobalSettings.SingletonId}}, {{defaultCurrency}}, {{themeCode}}, FALSE)
                         ON CONFLICT (id) DO UPDATE
                         SET theme = EXCLUDED.theme
             """;

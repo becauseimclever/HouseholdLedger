@@ -14,7 +14,7 @@ public sealed class GlobalSettingsServiceTests
     /// <summary>Verifies absence of a persisted row uses USD without writing.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Fact]
-    public async Task MissingSettingsUseUsdWithoutPersistence()
+    public async Task MissingSettingsRequireCurrencyConfirmationWithoutPersistence()
     {
         var repository = new StubGlobalSettingsRepository();
         var service = new GlobalSettingsService(repository);
@@ -24,36 +24,54 @@ public sealed class GlobalSettingsServiceTests
         Assert.Multiple(
             () => Assert.Equal(DisplayCurrency.USD, result.DisplayCurrency),
             () => Assert.Equal(WorkbenchTheme.WorkbenchDark, result.Theme),
+            () => Assert.False(result.CurrencyConfirmed),
             () => Assert.Equal(0, repository.UpsertCallCount));
     }
 
     /// <summary>Verifies a supported currency is persisted and returned.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Fact]
-    public async Task SupportedCurrencyIsPersistedAndReturned()
+    public async Task SupportedCurrencyIsConfirmedAndPersisted()
     {
         var repository = new StubGlobalSettingsRepository();
         var service = new GlobalSettingsService(repository);
 
-        var result = await service.UpdateCurrencyAsync(DisplayCurrency.EUR, TestContext.Current.CancellationToken);
+        var result = await service.ConfirmCurrencyAsync(DisplayCurrency.EUR, TestContext.Current.CancellationToken);
 
         Assert.Multiple(
             () => Assert.Equal(DisplayCurrency.EUR, result.DisplayCurrency),
+            () => Assert.True(result.CurrencyConfirmed),
             () => Assert.Equal(1, repository.UpsertCallCount));
     }
 
     /// <summary>Verifies the explicit no-currency value is persisted distinctly from the default.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Fact]
-    public async Task GenericDisplayIsPersistedAndReturned()
+    public async Task GenericDisplayCannotBeConfirmedAsLedgerCurrency()
     {
         var repository = new StubGlobalSettingsRepository();
         var service = new GlobalSettingsService(repository);
 
-        var result = await service.UpdateCurrencyAsync(DisplayCurrency.XXX, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => service.ConfirmCurrencyAsync(DisplayCurrency.XXX, TestContext.Current.CancellationToken));
+        Assert.Equal(0, repository.UpsertCallCount);
+    }
+
+    /// <summary>Verifies a confirmed currency cannot be replaced.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Fact]
+    public async Task ConfirmedCurrencyCannotBeChanged()
+    {
+        var repository = new StubGlobalSettingsRepository();
+        var service = new GlobalSettingsService(repository);
+        await service.ConfirmCurrencyAsync(DisplayCurrency.EUR, TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.ConfirmCurrencyAsync(DisplayCurrency.GBP, TestContext.Current.CancellationToken));
+        var savedSettings = await service.GetAsync(TestContext.Current.CancellationToken);
 
         Assert.Multiple(
-            () => Assert.Equal(DisplayCurrency.XXX, result.DisplayCurrency),
+            () => Assert.Equal(DisplayCurrency.EUR, savedSettings.DisplayCurrency),
             () => Assert.Equal(1, repository.UpsertCallCount));
     }
 
@@ -66,7 +84,7 @@ public sealed class GlobalSettingsServiceTests
         var service = new GlobalSettingsService(repository);
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => service.UpdateCurrencyAsync((DisplayCurrency)999, TestContext.Current.CancellationToken));
+            () => service.ConfirmCurrencyAsync((DisplayCurrency)999, TestContext.Current.CancellationToken));
         Assert.Equal(0, repository.UpsertCallCount);
     }
 
@@ -77,7 +95,7 @@ public sealed class GlobalSettingsServiceTests
     {
         var repository = new StubGlobalSettingsRepository();
         var service = new GlobalSettingsService(repository);
-        await service.UpdateCurrencyAsync(DisplayCurrency.EUR, TestContext.Current.CancellationToken);
+        await service.ConfirmCurrencyAsync(DisplayCurrency.EUR, TestContext.Current.CancellationToken);
 
         var result = await service.UpdateThemeAsync(
             WorkbenchTheme.WorkbenchLight,
@@ -101,15 +119,20 @@ public sealed class GlobalSettingsServiceTests
             return Task.FromResult(this.settings);
         }
 
-        public Task<GlobalSettings> UpsertCurrencyAsync(
+        public Task<GlobalSettings?> TryConfirmCurrencyAsync(
             DisplayCurrency displayCurrency,
             CancellationToken cancellationToken)
         {
             _ = cancellationToken;
+            if (this.settings?.CurrencyConfirmed == true)
+            {
+                return Task.FromResult<GlobalSettings?>(null);
+            }
+
             this.UpsertCallCount++;
             this.settings ??= new GlobalSettings(displayCurrency);
-            this.settings.ChangeDisplayCurrency(displayCurrency);
-            return Task.FromResult(this.settings);
+            this.settings.ConfirmCurrency(displayCurrency);
+            return Task.FromResult<GlobalSettings?>(this.settings);
         }
 
         public Task<GlobalSettings> UpsertThemeAsync(

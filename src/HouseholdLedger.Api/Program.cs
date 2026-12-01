@@ -3,6 +3,7 @@
 // </copyright>
 
 using System.Net;
+using HouseholdLedger.Api.Filters;
 using HouseholdLedger.Api.Hosting;
 using HouseholdLedger.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
@@ -53,7 +54,9 @@ if (!string.IsNullOrWhiteSpace(keyPath))
 
 const string frontendCorsPolicy = "Frontend";
 var connectionString = builder.Configuration.GetConnectionString("HouseholdLedger");
-if (!string.IsNullOrWhiteSpace(connectionString) && HasUsableConnectionStringSyntax(connectionString))
+var hasDatabaseConfiguration = !string.IsNullOrWhiteSpace(connectionString)
+    && HasUsableConnectionStringSyntax(connectionString);
+if (hasDatabaseConfiguration)
 {
     builder.Services.AddSingleton(TimeProvider.System);
     builder.Services.AddScoped<HouseholdLedger.Application.Accounts.AccountService>();
@@ -63,7 +66,9 @@ if (!string.IsNullOrWhiteSpace(connectionString) && HasUsableConnectionStringSyn
     builder.Services.AddScoped<HouseholdLedger.Application.Planning.MonthlyReflectionService>();
     builder.Services.AddScoped<HouseholdLedger.Application.Settings.GlobalSettingsService>();
     builder.Services.AddScoped<HouseholdLedger.Application.Transactions.ExpenseTransactionService>();
-    builder.Services.AddHouseholdLedgerInfrastructure(connectionString);
+    builder.Services.AddScoped<HouseholdLedger.Application.Transactions.LedgerService>();
+    builder.Services.AddHouseholdLedgerInfrastructure(connectionString!);
+    builder.Services.AddScoped<RequireConfirmedCurrencyFilter>();
 }
 
 builder.Services.AddProblemDetails();
@@ -72,6 +77,11 @@ builder.Services.AddControllersWithViews(options =>
     if (authenticationEnabled)
     {
         options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+    }
+
+    if (hasDatabaseConfiguration)
+    {
+        options.Filters.AddService<RequireConfirmedCurrencyFilter>();
     }
 });
 builder.Services.AddHealthChecks().AddCheck<DatabaseReadinessCheck>("database");

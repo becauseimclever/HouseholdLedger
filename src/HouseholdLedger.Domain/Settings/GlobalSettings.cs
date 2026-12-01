@@ -13,15 +13,25 @@ public sealed class GlobalSettings
     /// <summary>Initializes a new instance of the <see cref="GlobalSettings"/> class.</summary>
     /// <param name="displayCurrency">The supported display currency.</param>
     /// <param name="theme">The supported workbench theme.</param>
+    /// <param name="currencyConfirmed">Whether the owner confirmed the household currency.</param>
     public GlobalSettings(
         DisplayCurrency displayCurrency,
-        WorkbenchTheme theme = WorkbenchTheme.WorkbenchDark)
+        WorkbenchTheme theme = WorkbenchTheme.WorkbenchDark,
+        bool currencyConfirmed = false)
     {
         EnsureSupported(displayCurrency);
         EnsureSupported(theme);
+        if (currencyConfirmed && displayCurrency == DisplayCurrency.XXX)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(displayCurrency),
+                "A confirmed household currency must be a named currency.");
+        }
+
         this.Id = SingletonId;
         this.DisplayCurrency = displayCurrency;
         this.Theme = theme;
+        this.CurrencyConfirmed = currencyConfirmed;
     }
 
     /// <summary>Gets the stable singleton row identifier.</summary>
@@ -30,15 +40,31 @@ public sealed class GlobalSettings
     /// <summary>Gets the global display currency.</summary>
     public DisplayCurrency DisplayCurrency { get; private set; }
 
+    /// <summary>Gets a value indicating whether the owner confirmed the ledger currency.</summary>
+    public bool CurrencyConfirmed { get; private set; }
+
     /// <summary>Gets the global workbench theme.</summary>
     public WorkbenchTheme Theme { get; private set; }
 
-    /// <summary>Changes the global display currency.</summary>
-    /// <param name="displayCurrency">The supported display currency.</param>
-    public void ChangeDisplayCurrency(DisplayCurrency displayCurrency)
+    /// <summary>Confirms the selected household currency once.</summary>
+    /// <param name="displayCurrency">The supported named currency.</param>
+    public void ConfirmCurrency(DisplayCurrency displayCurrency)
     {
         EnsureSupported(displayCurrency);
+        if (displayCurrency == DisplayCurrency.XXX)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(displayCurrency),
+                "A confirmed household currency must be a named currency.");
+        }
+
+        if (this.CurrencyConfirmed)
+        {
+            throw new InvalidOperationException("The household currency has already been confirmed.");
+        }
+
         this.DisplayCurrency = displayCurrency;
+        this.CurrencyConfirmed = true;
     }
 
     /// <summary>Changes the global workbench theme.</summary>

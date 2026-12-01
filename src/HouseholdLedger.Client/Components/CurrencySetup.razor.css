@@ -1,0 +1,31 @@
+.currency-setup {
+    display: grid;
+    gap: 1.25rem;
+    max-width: 42rem;
+    margin: 3rem auto;
+    padding: 1.5rem;
+}
+
+.currency-setup form,
+.currency-setup fieldset {
+    display: grid;
+    gap: 1rem;
+}
+
+.currency-setup fieldset {
+    border: 1px solid var(--border-color);
+    border-radius: 0.75rem;
+    padding: 1.25rem;
+}
+
+.currency-setup select {
+    max-width: 24rem;
+}
+
+.currency-setup button {
+    justify-self: start;
+}
+
+#currency-transition-note {
+    max-width: 38rem;
+}

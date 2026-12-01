@@ -9,4 +9,8 @@ using HouseholdLedger.Domain.Settings;
 /// <summary>Represents the authoritative global application settings.</summary>
 /// <param name="DisplayCurrency">The currency used for monetary presentation.</param>
 /// <param name="Theme">The application-wide workbench theme.</param>
-public sealed record GlobalSettingsDto(DisplayCurrency DisplayCurrency, WorkbenchTheme Theme);
+/// <param name="CurrencyConfirmed">Whether the owner confirmed the ledger currency.</param>
+public sealed record GlobalSettingsDto(
+    DisplayCurrency DisplayCurrency,
+    WorkbenchTheme Theme,
+    bool CurrencyConfirmed);

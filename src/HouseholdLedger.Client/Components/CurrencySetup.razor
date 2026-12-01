@@ -1,0 +1,59 @@
+@using HouseholdLedger.Client.Formatting
+@using Microsoft.AspNetCore.Components.Forms
+
+<main class="currency-setup" aria-labelledby="currency-setup-heading">
+    <header>
+        <h1 id="currency-setup-heading">Confirm household currency</h1>
+        <p>Choose the one currency used for this household's monetary records. You cannot change it later.</p>
+    </header>
+
+    @if (!CurrencyState.IsLoaded)
+    {
+        @if (CurrencyState.LoadFailed)
+        {
+            <div role="alert">
+                <p>Household currency status is unavailable. Monetary changes remain blocked until it can be verified.</p>
+                <button type="button" @onclick="RetryAsync">Try again</button>
+            </div>
+        }
+        else
+        {
+            <p role="status">Loading household currency status</p>
+        }
+    }
+    else
+    {
+        <EditForm Model="formModel" OnSubmit="HandleSubmitAsync">
+            <fieldset>
+                <legend>Household currency</legend>
+                <label for="household-currency">Currency</label>
+                <InputSelect id="household-currency" disabled="@isSaving" @bind-Value="formModel.SelectedCurrency" @bind-Value:after="ClearError">
+                    <option value="">Choose a currency</option>
+                    @foreach (var currency in NamedCurrencies)
+                    {
+                        <option value="@currency.Code">@currency.DisplayName (@currency.Code)</option>
+                    }
+                </InputSelect>
+
+                <p id="currency-transition-note">
+                    Existing amounts, if any, will remain numerically unchanged. The previous display setting is not used to choose a currency. This application cannot detect whether older records used more than one currency.
+                </p>
+                <label for="confirm-household-currency">
+                    <InputCheckbox id="confirm-household-currency" disabled="@isSaving" @bind-Value="formModel.HasConfirmedExistingAmounts" @bind-Value:after="ClearError" />
+                    I confirm that this currency applies to the existing ledger amounts, if any, and understand that no amounts will be converted.
+                </label>
+
+                <button type="submit" disabled="@(isSaving || string.IsNullOrEmpty(formModel.SelectedCurrency) || !formModel.HasConfirmedExistingAmounts)">
+                    @(isSaving ? "Confirming currency" : "Confirm household currency")
+                </button>
+            </fieldset>
+        </EditForm>
+
+        @if (error is not null)
+        {
+            <p role="alert">@error</p>
+        }
+    }
+
+    <a class="content-link" href="/sign-out">Sign out</a>
+</main>

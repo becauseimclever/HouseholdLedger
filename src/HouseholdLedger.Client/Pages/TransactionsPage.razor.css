@@ -1,0 +1,7 @@
+.transactions-page { display: grid; gap: 1.5rem; }
+.transactions-page section { display: grid; gap: .6rem; }
+.transactions-page fieldset { display: grid; gap: .6rem; min-width: 0; }
+.transactions-page select, .transactions-page button { max-width: 24rem; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: .5rem; text-align: left; border-bottom: 1px solid currentColor; }
