@@ -53,7 +53,10 @@ encrypted secret store; protect their host storage and backups accordingly.
 4. Set `HL_HOSTNAME` to the public hostname. Configure the TLS reverse proxy
    to preserve the original Host and forward the original scheme/client
    address. Set `HL_PROXY_IP` to the proxy source IP actually seen by the
-   container; do not trust arbitrary forwarding sources. A containerized
+   container; do not trust arbitrary forwarding sources. If the proxy runs in
+   a container with a dynamic address, set `ReverseProxy__KnownNetworks__0` to
+   the CIDR of the dedicated Docker network it shares with the application
+   instead; only the proxy should be able to send requests from that network. A containerized
    reverse proxy requires an intentionally designed network/port arrangement
    rather than this host-loopback recipe.
 5. The API container must be able to resolve and securely reach the issuer.

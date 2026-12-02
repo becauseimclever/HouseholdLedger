@@ -42,6 +42,12 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     {
         options.KnownProxies.Add(IPAddress.Parse(proxy.Value!));
     }
+
+    // Containerized proxies get dynamic addresses, so a deployment may trust its Docker network instead.
+    foreach (var network in builder.Configuration.GetSection("ReverseProxy:KnownNetworks").GetChildren())
+    {
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network.Value!));
+    }
 });
 
 var authenticationEnabled = builder.AddHouseholdAuthentication();
