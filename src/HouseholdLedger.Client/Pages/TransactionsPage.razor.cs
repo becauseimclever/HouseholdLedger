@@ -54,6 +54,18 @@ public partial class TransactionsPage : ComponentBase
         return culture;
     }
 
+    private static bool TryConsume<TKey>(Dictionary<TKey, int> counts, TKey key)
+        where TKey : notnull
+    {
+        if (!counts.TryGetValue(key, out var count) || count == 0)
+        {
+            return false;
+        }
+
+        counts[key] = count - 1;
+        return true;
+    }
+
     private async Task LoadAsync()
     {
         this.isLoading = true;
@@ -204,13 +216,16 @@ public partial class TransactionsPage : ComponentBase
         }
 
         var culture = CultureInfo.GetCultureInfo(this.numberCulture);
+
+        // Count existing entries so a file's legitimately repeated rows (same day, amount and description)
+        // are only flagged when the ledger already holds that many copies.
         var known = this.entries.Where(entry => entry.AccountId == selectedAccount)
-            .Select(entry => (entry.Date, entry.Amount, Description: entry.Description.ToUpperInvariant()))
-            .ToHashSet();
+            .CountBy(entry => (entry.Date, entry.Amount, Description: entry.Description.ToUpperInvariant()))
+            .ToDictionary();
         var incompleteDescriptions = this.entries.Where(entry => entry.AccountId == selectedAccount
                 && (entry.Source == "Income receipt allocation" || string.IsNullOrEmpty(entry.Description)))
-            .Select(entry => (entry.Date, entry.Amount))
-            .ToHashSet();
+            .CountBy(entry => (entry.Date, entry.Amount))
+            .ToDictionary();
         for (var index = this.headerRecord; index < this.records.Count; index++)
         {
             var fields = this.records[index];
@@ -236,8 +251,7 @@ public partial class TransactionsPage : ComponentBase
             row.Date = date;
             row.Amount = amount;
             var key = (date, amount, row.Description.ToUpperInvariant());
-            row.Duplicate = incompleteDescriptions.Contains((date, amount)) || known.Contains(key);
-            known.Add(key);
+            row.Duplicate = TryConsume(known, key) || TryConsume(incompleteDescriptions, (date, amount));
             row.Selected = !row.Duplicate;
         }
     }
