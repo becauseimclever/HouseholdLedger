@@ -54,7 +54,7 @@
             }
             else
             {
-            <p>@(records.Count - headerRecord) rows found after the header. Select the corresponding column for each field.</p>
+            <p>@(records.Count - headerRecord) rows found after the header. Columns and formats were matched automatically where possible; check each one before reviewing.</p>
             <label for="date-column">Date column</label>
             <select id="date-column" @bind="dateColumn" @bind:after="ClearPreview">
                 <option value="-1">Choose a column</option>

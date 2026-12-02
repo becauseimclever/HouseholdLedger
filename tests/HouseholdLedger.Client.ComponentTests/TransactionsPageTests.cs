@@ -16,7 +16,7 @@ using Xunit;
 /// <summary>Verifies the import review workflow.</summary>
 public sealed class TransactionsPageTests
 {
-    /// <summary>Mappings are reviewed, duplicates are opt-in, and only selected valid rows are imported.</summary>
+    /// <summary>Columns are matched automatically, duplicates are opt-in, and only selected valid rows are imported.</summary>
     [Fact]
     public void MapsAndImportsReviewedRows()
     {
@@ -32,9 +32,6 @@ public sealed class TransactionsPageTests
             "Date,Description,Amount\n01/02/2026,Shop,-5.00\n01/03/2026,Pay,10.00\nbad,Oops,1.00",
             "transactions.csv"));
         page.WaitForElement("#date-column");
-        page.Find("#date-column").Change("0");
-        page.Find("#description-column").Change("1");
-        page.Find("#amount-column").Change("2");
         page.FindAll("button").Single(button => button.TextContent == "Review transactions").Click();
 
         var checks = page.FindAll("input[type=checkbox]");
