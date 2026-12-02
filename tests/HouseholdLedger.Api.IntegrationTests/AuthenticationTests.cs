@@ -89,6 +89,19 @@ public sealed class AuthenticationTests
         Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
     }
 
+    /// <summary>Verifies a proxy with a dynamic container address can be trusted by network.</summary>
+    [Fact]
+    public void ConfiguredProxyNetworkIsTrustedForForwardedHeaders()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.UseSetting("ReverseProxy:KnownNetworks:0", "172.30.0.0/16");
+        });
+        var options = factory.Services.GetRequiredService<IOptions<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>>().Value;
+        Assert.Contains(options.KnownIPNetworks, network => network.Contains(IPAddress.Parse("172.30.4.7")));
+    }
+
     /// <summary>Verifies readiness is not the process liveness signal.</summary>
     /// <returns>The asynchronous test.</returns>
     [Fact]
