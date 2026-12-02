@@ -50,6 +50,34 @@ public sealed class TransactionsPageTests
         });
     }
 
+    /// <summary>Identical rows within one file are separate transactions; only rows already in the ledger are duplicates.</summary>
+    [Fact]
+    public void KeepsRepeatedRowsWithinOneFile()
+    {
+        var accountId = Guid.NewGuid();
+        using var handler = new LedgerHandler(accountId);
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
+        using var context = new BunitContext();
+        context.Services.AddSingleton(http);
+        var page = context.Render<TransactionsPage>();
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("#import-account option").Count));
+        page.Find("#import-account").Change(accountId.ToString());
+        page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText(
+            "Date,Description,Amount\n01/02/2026,Shop,-5.00\n01/02/2026,Shop,-5.00\n01/03/2026,Fee,-34.00\n01/03/2026,Fee,-34.00",
+            "transactions.csv"));
+        page.WaitForElement("#date-column");
+        page.FindAll("button").Single(button => button.TextContent == "Review transactions").Click();
+
+        var checks = page.FindAll("input[type=checkbox]");
+        Assert.Equal([false, true, true, true], checks.Select(check => check.HasAttribute("checked")));
+        page.FindAll("button").Single(button => button.TextContent == "Import selected").Click();
+        page.WaitForAssertion(() =>
+        {
+            Assert.NotNull(handler.Request);
+            Assert.Equal([-5m, -34m, -34m], handler.Request!.Transactions.Select(item => item.Amount));
+        });
+    }
+
     /// <summary>Separate debit and credit columns accept zero or blank cells.</summary>
     [Fact]
     public void ReviewsSeparateDebitAndCreditColumns()
