@@ -89,6 +89,8 @@ public partial class TransactionsPage : ComponentBase
             if (version == this.fileVersion)
             {
                 this.fileText = text;
+                var detected = ImportMappingDetector.DetectDelimiter(text);
+                this.delimiter = detected == '\t' ? "tab" : detected.ToString();
                 this.ParseFile();
             }
         }
@@ -127,6 +129,11 @@ public partial class TransactionsPage : ComponentBase
                 this.error = "A file can contain at most 10,001 nonblank records, including the header.";
                 this.records = [];
             }
+            else
+            {
+                this.headerRecord = ImportMappingDetector.DetectHeaderRecord(this.records);
+                this.ApplyDetectedColumns();
+            }
         }
         catch (FormatException exception)
         {
@@ -140,6 +147,24 @@ public partial class TransactionsPage : ComponentBase
     {
         this.ClearPreview();
         this.ResetColumns();
+        if (this.headerRecord >= 1 && this.headerRecord < this.records.Count)
+        {
+            this.ApplyDetectedColumns();
+        }
+    }
+
+    private void ApplyDetectedColumns()
+    {
+        var mapping = ImportMappingDetector.DetectColumns(this.records, this.headerRecord);
+        this.dateColumn = mapping.DateColumn;
+        this.descriptionColumn = mapping.DescriptionColumn;
+        this.amountColumn = mapping.AmountColumn;
+        this.typeColumn = mapping.TypeColumn;
+        this.debitColumn = mapping.DebitColumn;
+        this.creditColumn = mapping.CreditColumn;
+        this.amountMode = mapping.AmountMode;
+        this.dateFormat = mapping.DateFormat ?? this.dateFormat;
+        this.numberCulture = mapping.NumberCulture;
     }
 
     private void ResetColumns() =>
